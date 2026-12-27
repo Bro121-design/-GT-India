@@ -1,0 +1,1 @@
+module.exports = [{ name: 'st', quiet: 1, js: `const h=G.hud; return {now:[G.car.state.x,G.car.state.z], start:h.choice.start, starts:h.starts().map(s=>{const r=G.city.nearestRoad(s.x,s.z,80); return [s.label,Math.round(s.x),Math.round(s.z),r&&r.name,r&&r.cls,r&&+r.dist.toFixed(1),r&&r.half]})}` }];

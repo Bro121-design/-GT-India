@@ -1,0 +1,3 @@
+const at = `const r=near('sector17'); const p=r.points; const i=40; await go(p[i],p[i+1],Math.atan2(-(p[i+2]-p[i]),-(p[i+3]-p[i+1])));`;
+const m = `const R=G.gfx.renderer; return {geo:R.info.memory.geometries,tex:R.info.memory.textures,calls:G.gfx.stats.calls,tris:G.gfx.stats.triangles,heap:Math.round((performance.memory?.usedJSHeapSize||0)/1e6)}`;
+module.exports = [{ name: 'm0', quiet: 1, js: at + 'step(4);' + m }, { name: 'm1', quiet: 1, js: 'step(10);' + m }, { name: 'm2', quiet: 1, js: 'G.gfx.setTime(21,true); step(20);' + m }, { name: 'm3', quiet: 1, js: 'step(10);' + m }, { name: 'm-night-high', js: 'step(10);' + m }];

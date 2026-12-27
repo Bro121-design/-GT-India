@@ -1,0 +1,16 @@
+<!doctype html><meta charset=utf8><style>body{margin:0}</style><script type=importmap>{"imports":{"three":"../../site/lib/three.module.min.js","three/addons/":"../../site/lib/addons/"}}</script>
+<script type=module>
+import * as THREE from 'three'; import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}); r.setSize(innerWidth,innerHeight); r.shadowMap.enabled=true; r.toneMapping=THREE.ACESFilmicToneMapping; document.body.append(r.domElement);
+const s=new THREE.Scene(); s.background=new THREE.Color(0x9db7cf); s.add(new THREE.HemisphereLight(0xcfe0f5,0x6d6a55,1.6)); const sun=new THREE.DirectionalLight(0xffe6c2,3.6); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); s.add(sun,sun.target);
+const g=new THREE.Mesh(new THREE.PlaneGeometry(4000,4000),new THREE.MeshStandardMaterial({color:0x77785f,roughness:1})); g.rotation.x=-Math.PI/2; g.position.y=-.02; g.receiveShadow=true; s.add(g);
+const cam=new THREE.PerspectiveCamera(35,innerWidth/innerHeight,.1,4000), L=new GLTFLoader();
+window.load=async f=>{const q=await L.loadAsync('../../site/assets/'+f); window.G=window.G||{}; const o={}; for(const c of q.scene.children) o[c.name]=c; G[f]=o;
+  let tri=0,mats=new Set(),prim=0; q.scene.traverse(m=>{if(m.isMesh){prim++;tri+=m.geometry.index.count/3;mats.add(m.material.name);m.castShadow=m.receiveShadow=true;
+    const n=m.geometry.attributes.normal.array;for(let i=0;i<n.length;i+=3){const l=Math.hypot(n[i],n[i+1],n[i+2]);if(!(l>.98&&l<1.02)){window.badN=(window.badN||0)+1;break}}
+    const x=m.material.map; if(x) x.anisotropy=8}}); return {roots:q.scene.children.map(c=>c.name),tri,prim,mats:[...mats],badN:window.badN||0}};
+window.put=(f,n,x,z,yaw=0)=>{const c=G[f][n].clone(); c.position.set(x,0,z); c.rotation.y=yaw; s.add(c); const b=new THREE.Box3().setFromObject(c); return [b.min,b.max].map(v=>v.toArray().map(q=>+q.toFixed(2)))};
+window.clearAll=()=>{for(const c of [...s.children]) if(c.isGroup||c.isObject3D&&!c.isLight&&c!==g&&c!==sun.target) s.remove(c)};
+window.look=(e,t,fov=35,sh=40,az=[.5,.75,.6])=>{cam.fov=fov;cam.position.set(...e);cam.lookAt(...t);cam.updateProjectionMatrix();sun.target.position.set(...t);sun.position.set(t[0]+az[0]*sh*3,t[1]+az[1]*sh*3,t[2]+az[2]*sh*3);Object.assign(sun.shadow.camera,{left:-sh,right:sh,top:sh,bottom:-sh,near:1,far:sh*8});sun.shadow.camera.updateProjectionMatrix();sun.shadow.bias=-.0008;sun.shadow.normalBias=.02*sh/20;r.render(s,cam);return r.info.render.triangles};
+window.s_add=c=>s.add(c); window.s_ground=g; window.ready=1;
+</script>

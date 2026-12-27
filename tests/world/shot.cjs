@@ -1,0 +1,8 @@
+// node shot.cjs out-prefix quality hour WxH name:x,z,heading,height,pitch ...   (needs a static server on $PORT at the project root)
+const { chromium } = require('playwright'); (async () => {
+  const [, , pre, q, h, size, ...V] = process.argv, [w, H] = size.split('x').map(Number); const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] }); const p = await b.newPage({ viewport: { width: w, height: H } }); const errs = [];
+  p.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.text().slice(0, 700)); }); p.on('pageerror', e => errs.push('PAGE ' + (e.stack || e).slice(0, 600))); p.on('response', r => { if (r.status() >= 400) errs.push(r.status() + ' ' + r.url()); });
+  await p.goto(`http://localhost:${process.env.PORT || 8123}/tests/world/index.html?q=${q}&h=${h}`); try { await p.waitForFunction('window.OK', null, { timeout: 60000 }); } catch { console.log('NOT READY'); }
+  for (const v of V) { const [n, a] = v.split(':'), A = a.split(',').map(Number); const t = Date.now(); try { const w = n.startsWith('gan') ? await p.evaluate(async A => { await view(...A); return gan(); }, A) : n.startsWith('r_') ? await p.evaluate(A => road(...A), A) : await p.evaluate(A => view(...A), A); if (w) console.log(JSON.stringify(w)); /*R!*/ const s = await p.evaluate(() => shot(3)); await p.screenshot({ path: `${pre}${n}.png`, timeout: 120000 }); console.log(n, JSON.stringify(s), Date.now() - t + 'ms'); if (process.env.BRK) console.log('   ', JSON.stringify(await p.evaluate(() => brk()))); } catch (e) { console.log(n, 'ERR', String(e).slice(0, 500)); } }
+  console.log([...new Set(errs)].slice(0, 12).join('\n')); await b.close();
+})();

@@ -1,0 +1,16 @@
+// Renders the engine offline: WAVs plus level, clipping and harmonic checks. usage: node engine_render.mjs [outDir]
+import fs from 'node:fs'; import { EngineDSP } from '../../site/js/audio-worklet.js';
+const FS = 48000, dir = process.argv[2] || '/tmp/claude-0/s/860201673360/scratchpad/audio'; fs.mkdirSync(dir, { recursive: true });
+export function render(sec, f) { const d = new EngineDSP(FS), N = Math.floor(sec * FS / 128) * 128, L = new Float32Array(N), R = new Float32Array(N); for (let i = 0; i < N; i += 128) d.render(L.subarray(i, i + 128), R.subarray(i, i + 128), 128, f(i / FS)); return [L, R]; }
+export function wav(file, [L, R]) { const n = L.length, b = Buffer.alloc(44 + n * 4); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 4, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22); b.writeUInt32LE(FS, 24); b.writeUInt32LE(FS * 4, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 4, 40); for (let i = 0; i < n; i++) { b.writeInt16LE(Math.max(-1, Math.min(1, L[i])) * 32767, 44 + i * 4); b.writeInt16LE(Math.max(-1, Math.min(1, R[i])) * 32767, 46 + i * 4); } fs.writeFileSync(file, b); }
+const goertzel = (x, a, n, f) => { let re = 0, im = 0, w = 2 * Math.PI * f / FS; for (let i = 0; i < n; i++) { const h = .5 - .5 * Math.cos(2 * Math.PI * i / n); re += x[a + i] * h * Math.cos(w * i); im += x[a + i] * h * Math.sin(w * i); } return 4 * Math.hypot(re, im) / n; };
+const db = v => 20 * Math.log10(v + 1e-9), stats = x => { let p = 0, s = 0, m = 0; for (const v of x) { p = Math.max(p, Math.abs(v)); s += v * v; m += v; } return { peak: +p.toFixed(3), rms: +db(Math.sqrt(s / x.length)).toFixed(1), dc: +(m / x.length).toFixed(4) }; };
+let fail = 0; for (const [rpm, load] of [[950, 0], [3000, .3], [3000, 1], [6000, 1], [6000, 0], [8800, 1]]) {
+  const [L, R] = render(1.6, () => ({ rpm, load, cabin: 0 })), rev = rpm / 60, a = FS * .5 | 0, n = FS, o = [.5, 1, 1.5, 2, 3, 4.5, 6, 7.5, 9, 12, 15, 18, 24].map(k => [k, +db(goertzel(L, a, n, rev * k)).toFixed(0)]); const st = stats(L.subarray(a));
+  const top = o.slice().sort((x, y) => y[1] - x[1])[0][0]; console.log(String(rpm).padStart(5), 'load', load, JSON.stringify(st), 'orders', o.map(x => x[0] + ':' + x[1]).join(' '), 'strongest', top); if (st.peak > .98 || Math.abs(st.dc) > .02) fail++; if (![1.5, 3, 6, 9, 4.5].includes(top)) fail++; void R;
+}
+const run = render(14, t => {                                      // pull through the gears, hold the limiter, lift
+  const g = [1.6, 2.0, 2.6, 3.4]; let u = t - 1, r = 1000, load = 0, cut = 0, limiter = 0; if (u > 0) { let k = 0; while (k < 4 && u > g[k]) { u -= g[k]; k++; } if (k < 4) { r = (k ? 6300 : 2200) + (8950 - (k ? 6300 : 2200)) * Math.pow(u / g[k], .8); load = 1; cut = k && u < .055 ? 1 : 0; } else if (u < .9) { r = 8980; load = 1; limiter = 1; } else { r = Math.max(1000, 8980 - (u - .9) * 3300); } } return { rpm: r, load, cut, limiter, crackle: 1 };
+}); wav(dir + '/run.wav', run); console.log('run', stats(run[0]), stats(run[1]));
+const t0 = performance.now(); render(4, () => ({ rpm: 8000, load: 1 })); console.log('cost', ((performance.now() - t0) / 4000 * 100).toFixed(1) + '% of one core per voice'); if (stats(run[0]).peak >= .999) fail++;
+console.log(fail ? 'FAIL ' + fail : 'ok'); process.exitCode = fail ? 1 : 0;

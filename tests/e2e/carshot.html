@@ -1,0 +1,9 @@
+<!DOCTYPE html><html><body style="margin:0;background:#888"><canvas id="c" width="960" height="540" style="width:960px;height:540px"></canvas>
+<script type="importmap">{"imports":{"three":"/lib/three.module.min.js","three/addons/":"/lib/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three'; import { Gfx } from '/js/gfx/index.js'; import { CarView, loadGLB } from '/js/car.js';
+const g = new Gfx(document.getElementById('c'), { quality: 'medium' }); await g.ready; g.resize(960, 540, 1); g.setTime(17.1, true); g.setWeather({ wet: 0, fog: .1 }, true);
+const v = new CarView(g, await loadGLB('/assets/gt3rs.glb'), { player: true, color: '#c8161d' }); g.scene.add(v.root); const fl = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), g.mats.asphalt); fl.receiveShadow = true; g.scene.add(fl);
+window.shoot = (a, e, d, f = 32) => { const c = g.camera; c.fov = f; c.updateProjectionMatrix(); c.position.set(Math.sin(a) * Math.cos(e) * d, .5 + Math.sin(e) * d, Math.cos(a) * Math.cos(e) * d); c.lookAt(0, .55, 0); for (let i = 0; i < 2; i++) { g.update(.016, new THREE.Vector3(), new THREE.Vector3()); g.render(.016); } };
+const names = []; v.model.traverse(o => names.push(o.name)); window.info = { names: names.filter(n => /wheel|cam_|drs|steer|light|exh|caliper/.test(n)) }; window.ok = 1;
+</script></body></html>

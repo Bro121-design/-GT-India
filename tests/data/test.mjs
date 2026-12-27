@@ -1,0 +1,9 @@
+import fs from 'fs'; import { City, gunzip } from '../../site/js/data.js';
+const D = new URL('../../site/data/', import.meta.url); let t0 = performance.now(); const el = () => (performance.now() - t0).toFixed(0) + 'ms';
+const c = new City(await gunzip(fs.readFileSync(new URL('city.bin', D))), new Uint8Array(fs.readFileSync(new URL('tiles.bin', D)))); console.log('load', el(), c.roads.length, 'roads', c.nodes.length, 'nodes', c.routes.map(r => [r.id, r.length, r.points.length / 2]));
+let bad = 0, tot = 0, half = 0; const g = {};
+for (const r of c.routes) for (let i = 0; i < r.points.length; i += 10) { const x = r.points[i], z = r.points[i + 1]; await c.preload(x, z, 0); c.ground(x, z, g); tot++; if (g.surface !== 0) { bad++; } if (c.colliders(x, z, 1.2, []).length) half++; }
+console.log('route points off asphalt', bad, '/', tot, 'blocked by colliders', half);
+for (const [n, la, lo] of [['Sec 17', 30.7398, 76.7827], ['Sukhna', 30.7421, 76.8188], ['Capitol', 30.7590, 76.8060], ['Rock Garden', 30.7525, 76.8078], ['Elante', 30.7056, 76.8012], ['Sec 35', 30.7225, 76.7590], ['Airport', 30.6735, 76.7885]]) { const p = c.fromLatLon(la, lo); await c.preload(p.x, p.z); c.ground(p.x, p.z, g); const r = c.nearestRoad(p.x, p.z, 200); console.log(n, Math.round(p.x), Math.round(p.z), 'y', g.y.toFixed(1), 'surf', g.surface, 'land', g.land, '|', c.sectorAt(p.x, p.z), '|', r && `${r.name || r.cls} ${r.dist.toFixed(0)}m`); }
+t0 = performance.now(); for (let i = 0; i < 1e5; i++) c.ground(60 + (i % 100), -1105 + (i % 77), g); console.log('100k ground', el()); t0 = performance.now(); let n = 0; for (let i = 0; i < 1e4; i++) n += c.colliders(60 + i % 90, -1105, 6, []).length; console.log('10k colliders', el(), n / 1e4);
+const o = {}; c.height(100.5, 200.5, o); const e = 1e-2; console.log('grad check', o.dx, (c.height(100.5 + e, 200.5) - c.height(100.5 - e, 200.5)) / 2 / e, o.dz, (c.height(100.5, 200.5 + e) - c.height(100.5, 200.5 - e)) / 2 / e);

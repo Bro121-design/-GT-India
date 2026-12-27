@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><title>car check</title><style>body{margin:0;background:#888}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../../site/lib/three.module.min.js","three/addons/":"../../site/lib/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three'; import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'; import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+const q = new URLSearchParams(location.search), W = innerWidth, H = innerHeight;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; document.body.append(r.domElement);
+const s = new THREE.Scene(), pm = new THREE.PMREMGenerator(r);
+// simple outdoor sky so paint shows a horizon line
+const sky = new THREE.Scene(), g = new THREE.SphereGeometry(50, 48, 32), sm = new THREE.ShaderMaterial({ side: 1, vertexShader: 'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: 'varying vec3 p;void main(){float h=p.y;vec3 c=h>0.?mix(vec3(1.5,1.25,.95),vec3(.22,.42,.85),pow(h,.45)):mix(vec3(.30,.27,.24),vec3(.12),min(1.,-h*3.));float d=max(0.,dot(p,normalize(vec3(.6,.45,.5))));c+=vec3(9.,6.5,4.)*pow(d,300.);gl_FragColor=vec4(c,1.);}' });
+sky.add(new THREE.Mesh(g, sm)); s.environment = pm.fromScene(sky, 0, .1, 100).texture; s.background = s.environment; s.backgroundBlurriness = .25;
+const sun = new THREE.DirectionalLight(0xffe2b8, 3); sun.position.set(6, 5, 5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .02; s.add(sun);
+const fl = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x4a4a4c, roughness: .85 })); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; s.add(fl);
+const gl = await new GLTFLoader().loadAsync(q.get('f') || '../../site/assets/gt3rs.glb'); const car = gl.scene; s.add(car);
+car.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+const cam = new THREE.PerspectiveCamera(35, W / H, .05, 200); const box = new THREE.Box3().setFromObject(car);
+window.info = () => { const n = {}, m = new Set(); let t = 0, bad = 0; car.updateMatrixWorld(true);
+  car.traverse(o => { if (o.name && !/_mesh/.test(o.name)) { const p = o.getWorldPosition(new THREE.Vector3()); n[o.name] = p.toArray().map(v => +v.toFixed(3)); } if (o.isMesh) { m.add(o.material.name); const i = o.geometry.index, P = o.geometry.attributes.position, N = o.geometry.attributes.normal; t += i.count / 3;
+    const a = new THREE.Vector3(), b = a.clone(), c = a.clone(), k = a.clone(); for (let j = 0; j < i.count; j += 3) { a.fromBufferAttribute(P, i.getX(j)); b.fromBufferAttribute(P, i.getX(j + 1)); c.fromBufferAttribute(P, i.getX(j + 2)); b.sub(a); c.sub(a); b.cross(c); k.fromBufferAttribute(N, i.getX(j)); if (b.dot(k) < -.2 * b.length()) bad++; } } });
+  return { size: box.getSize(new THREE.Vector3()).toArray(), min: box.min.toArray(), max: box.max.toArray(), nodes: n, mats: [...m], tris: t, windingVsNormalMismatch: bad }; };
+window.shot = (p, t, fov, st = 0, drs = 0, spin = 0) => { cam.fov = fov; cam.position.set(...p); cam.updateProjectionMatrix(); cam.lookAt(...t);
+  for (const w of ['wheel_FL', 'wheel_FR', 'caliper_FL', 'caliper_FR']) { const o = car.getObjectByName(w); if (o) { o.rotation.order = 'YXZ'; o.rotation.y = st; if (w[0] == 'w') o.rotation.x = spin; } }
+  const f = car.getObjectByName('drs_flap'); if (f) f.rotation.x = drs; const sw = car.getObjectByName('steering_wheel'); if (sw) sw.rotation.z = st * 3; r.render(s, cam); return r.info.render.calls; };
+window.ready = 1;
+</script>
