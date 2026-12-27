@@ -42,6 +42,7 @@ cd site && python3 -m http.server 8000   # then open http://localhost:8000
 | `site/` | the game |
 | `tools/bake/` | map data pipeline |
 | `tools/car/`, `tools/props/` | Blender scripts for the car, street furniture and landmarks |
+| `tools/gfx/` | turns the Poly Haven scans into the game's material layers |
 | `tests/` | physics, gameplay and browser tests |
 | `CONTRACT.md` | interfaces between the modules |
 
@@ -51,4 +52,5 @@ The map pipeline and Blender scripts read some working paths from the machine th
 
 - Map data © OpenStreetMap contributors (ODbL), Overture Maps Foundation, Google Open Buildings (CC BY 4.0), Microsoft (ODbL)
 - Elevation: Terrain Tiles (SRTM). Some building heights come from a TerraPrinter model
+- Road, paving, grass, soil, bark, plaster, concrete and brick scans from [Poly Haven](https://polyhaven.com) (CC0): asphalt_04, patterned_brick_floor, leafy_grass, forest_ground_04, japanese_camphor_bark, painted_plaster_wall, concrete_layers_02, red_brick
 - three.js (MIT). Fonts: Anek and Stardos Stencil (OFL)

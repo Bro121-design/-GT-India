@@ -235,21 +235,21 @@ export class TextureLab {
     let m = body(0); this.quad.draw(m, a); m.dispose(); m = body(1); this.quad.draw(m, n); m.dispose(); this.mip(a); this.mip(n); this.r.setRenderTarget(null);
     return this.leafRT = { map: a.texture, normalMap: n.texture };
   }
-  // Poly Haven style overrides: { "asphalt": {"map":"asphalt_diff.jpg","normalMap":"..","ormMap":"..","scale":2.5}, ... }, optional "hdri"
+  // scanned layers (Poly Haven, CC0; built by tools/gfx/build_textures.py) take the place of the generated ones. A file that fails to load leaves its generated layer in use.
+  // index.json: { layer: { map, normalMap, ormMap (ao, roughness, height), scale } }, names without the size suffix, optional "hdri"
   async loadOverrides(base) {
     let j; try { const r = await fetch(base + 'index.json'); if (!r.ok) return null; j = await r.json(); } catch { return null; }
-    const TL = new THREE.TextureLoader(); const load = (f, cs) => f ? TL.loadAsync(base + f).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = cs; t.anisotropy = this.aniso; return t; }) : null;
-    for (const [name, f] of Object.entries(j)) {
-      const key = LAYERS[name] !== undefined ? name : ALIAS[name]; if (key === undefined || LAYERS[key] === undefined) continue;
+    const TL = new THREE.TextureLoader(), suf = (this.size > 512 ? '_1k' : '') + '.webp'; const load = (f, cs) => TL.loadAsync(base + f + suf).then(t => { t.colorSpace = cs; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t; });
+    const m = fsMat(`precision highp float; uniform sampler2D a,n,m; uniform int which; in vec2 vUv; out vec4 o; void main(){ vec3 q=texture(m,vUv).rgb; o=which==0?vec4(texture(a,vUv).rgb,q.b):vec4(texture(n,vUv).xy,q.g,q.r); }`, { a: { value: null }, n: { value: null }, m: { value: null }, which: { value: 0 } }), u = m.uniforms;
+    await Promise.all(Object.entries(j).map(async ([key, f]) => {
+      if (LAYERS[key] === undefined || !f.map) return;
       try {
-        const [map, nor, orm] = await Promise.all([load(f.map || f.albedo, THREE.SRGBColorSpace), load(f.normalMap || f.normal, THREE.NoColorSpace), load(f.ormMap || f.orm, THREE.NoColorSpace)]);
-        const m = fsMat(`precision highp float; uniform sampler2D a,n,m; uniform int which; in vec2 vUv; out vec4 o; void main(){ vec3 c=texture(a,vUv).rgb;
-          if(which==0) o=vec4(c,clamp(dot(c,vec3(.33))*1.6,0.,1.)); else { vec3 q=texture(m,vUv).rgb; o=vec4(texture(n,vUv).xy,q.g,q.r); } }`, { a: { value: map }, n: { value: nor }, m: { value: orm }, which: { value: 0 } });
-        if (map) this.quad.draw(m, this.rtA, LAYERS[key]); m.uniforms.which.value = 1; if (nor && orm) this.quad.draw(m, this.rtB, LAYERS[key]); m.dispose();
-        this.cache[key] = { map, normalMap: nor, ormMap: orm, scale: f.scale || SURF[key].scale };
-      } catch (e) { console.warn('gfx: texture override failed for', name); }
-    }
-    this.mip(this.rtA); this.mip(this.rtB); this.r.setRenderTarget(null);
+        const t = await Promise.all([load(f.map, THREE.SRGBColorSpace), load(f.normalMap, THREE.NoColorSpace), load(f.ormMap, THREE.NoColorSpace)]);
+        u.a.value = t[0]; u.n.value = t[1]; u.m.value = t[2]; u.which.value = 0; this.quad.draw(m, this.rtA, LAYERS[key]); u.which.value = 1; this.quad.draw(m, this.rtB, LAYERS[key]);
+        SURF[key].scale = f.scale || SURF[key].scale; (this.scanned ||= []).push(key); for (const x of t) x.dispose();
+      } catch (e) { console.warn('gfx: scanned layer not loaded:', key); }
+    }));
+    m.dispose(); this.mip(this.rtA); this.mip(this.rtB); this.r.setRenderTarget(null);
     return j;
   }
 }

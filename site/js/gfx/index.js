@@ -7,7 +7,7 @@ import { Cascades } from './shadows.js';
 import { LampPool, Headlights } from './lamps.js';
 import { PlanarReflection, CarProbe } from './reflection.js';
 import { Post } from './post.js';
-import { Materials, LAYER_BIAS } from './materials.js';
+import { Materials, LAYER_BIAS, syncScale } from './materials.js';
 import { TIERS, Governor, guessQuality } from './quality.js';
 
 const _col = new THREE.Color();
@@ -28,7 +28,7 @@ export class Gfx {
     this.focus = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.time = 0; this.hour = hour; this.wet = 0; this.fog = 0; this.lights = []; this.car = null; this.frame = 0; this.debug = 0;
     this.settings = { exposure: 1, motionBlur: 1, bloom: 0.045, vignette: 0.22, ao: 1, shafts: 1, reflections: 1, wind: 1 };
     this.gov = new Governor(this); this.uniforms = addUniforms({}); this._bind = c => this.bind(c); this.applyTier(); this.setTime(hour, true);
-    this.ready = this.lab.loadOverrides(base).then(async j => { if (j && j.hdri) await this.loadHDRI(base + j.hdri, j); return this; }).catch(() => this);
+    this.ready = this.lab.loadOverrides(base).then(async j => { syncScale(); if (j && j.hdri) await this.loadHDRI(base + j.hdri, j); return this; }).catch(() => this);
   }
   get envMap() { return this.sky.envRT.texture; }
   get sun() { return this.csm.lights[0]; }

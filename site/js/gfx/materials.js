@@ -5,7 +5,7 @@ import { TEX } from './globals.js';
 import { FACADE, FACADE_PARS } from './building.js';
 
 const NL = Object.keys(LAYERS).length;
-export const invScale = new Float32Array(NL); for (const k in LAYERS) invScale[LAYERS[k]] = 1 / SURF[k].scale;
+export const invScale = new Float32Array(NL), syncScale = () => { for (const k in LAYERS) invScale[LAYERS[k]] = 1 / SURF[k].scale; }; syncScale();
 const Lx = Object.fromEntries(Object.entries(LAYERS).map(([k, v]) => ['L_' + k.toUpperCase(), v]));
 const sub = s => s.replace(/\$\{(L_[A-Z]+)\}/g, (_, k) => Lx[k]);
 

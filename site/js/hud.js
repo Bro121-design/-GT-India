@@ -13,7 +13,7 @@ const vClass = (cls, name) => V2.test(name) ? 'V2' : { trunk: 'V1', primary: 'V2
 export const COLOURS = [['guards', 'Guards red', '#c8161d'], ['racing', 'Racing yellow', '#f4b400'], ['shark', 'Shark blue', '#0f6cb6'], ['python', 'Python green', '#4fae32'], ['white', 'White', '#eceeed'], ['arctic', 'Arctic grey', '#9aa3a7'], ['silver', 'GT silver', '#c3c6c6'], ['black', 'Black', '#111315']].map(([id, name, hex]) => ({ id, name, hex }));
 export const TIMES = [['sunrise', 'Sunrise', 6.4], ['morning', 'Morning', 9], ['noon', 'Noon', 12.5], ['low', 'Low sun', 17.1], ['dusk', 'Dusk', 18.5], ['night', 'Night', 21]].map(([id, name, hour]) => ({ id, name, hour }));
 export const PRESETS = { full: { abs: true, tc: 1, esc: 1, steerAssist: 1 }, sport: { abs: true, tc: .5, esc: .4, steerAssist: .6 }, off: { abs: false, tc: 0, esc: 0, steerAssist: .2 } };
-const STARTS = [['Sector 17 Plaza', 30.7392, 76.7830], ['Capitol Complex', 30.7578, 76.8045], ['Sukhna Lake', 30.7432, 76.8155], ['Rose Garden', 30.7465, 76.7815], ['PGI', 30.7645, 76.7760], ['ISBT 43', 30.7220, 76.7510], ['Railway station', 30.7040, 76.8190]];
+const STARTS = [['Sector 17 Plaza', 30.7392, 76.7830], ['Capitol Complex', 30.7578, 76.8045], ['Sukhna Lake', 30.7432, 76.8155, { x: 3006, z: -1152, yaw: 5.5 }], ['Rose Garden', 30.7465, 76.7815], ['PGI', 30.7645, 76.7760], ['ISBT 43', 30.7220, 76.7510], ['Railway station', 30.7040, 76.8190]];   // the lake starts on the promenade, facing the water and the Shivalik hills
 const DEFAULTS = { v: 1, mode: 'race', routeId: null, laps: 0, colour: 'guards', time: 'low', weather: 'dry', rivals: 5, difficulty: 'medium', abs: true, tc: 1, esc: 1, steerAssist: 1, transmission: 'auto', drsAuto: true, touchSteer: 'slider', tiltSens: 1, tiltPedals: false, quality: 'auto', volume: .8, vibration: true, fullscreen: true, traffic: 30, units: 'kmh', start: null };
 const KEY = 'cgt.settings';
 
@@ -78,13 +78,13 @@ export class HUD {
   startNear(x, z, label, main) {                                        // nearest road, in the left lane, facing along it
     const r = main && this.city.nearestRoad(x, z, 700, 3) || this.city.nearestRoad(x, z, 120, 5) || this.city.nearestRoad(x, z, 700, 4) || this.city.nearestRoad(x, z, 1500); if (!r) return { x, z, yaw: 0, label: label || 'Chandigarh' }; const o = r.oneway ? r.half * .45 : r.half * .5, sec = this.city.sectorAt(r.x, r.z), n = FIX[r.name] ?? r.name; return { x: r.x + r.dz * o, z: r.z - r.dx * o, yaw: Math.atan2(-r.dx, -r.dz), label: label || [n, sec].filter(Boolean).join(', ') || 'Chandigarh' };
   }
-  starts() { return this._st ||= STARTS.map(([n, la, lo]) => ({ ...this.startNear((lo - 76.7794) * 95770, -(la - 30.7333) * 110852, n, true) })); }
+  starts() { return this._st ||= STARTS.map(([n, la, lo, at]) => at ? { ...at, label: n } : this.startNear((lo - 76.7794) * 95770, -(la - 30.7333) * 110852, n, true)); }
   _start(s) { if (s && isFinite(s.x) && isFinite(s.z)) return { x: +s.x, z: +s.z, yaw: +s.yaw || 0, label: String(s.label || '') }; return this.starts()[0]; }
 
   /* ---- screen */
   resize() { const w = innerWidth, h = innerHeight, short = Math.min(w, h), k = short < 500 ? clamp(short / 360, .9, 1.2) : clamp(Math.min(w / 1280, h / 720), .8, 1.7); this.root.style.setProperty('--k', k.toFixed(3)); this.root.dataset.shape = w < h && w < 700 ? 'tall' : h < 500 ? 'phone' : 'desk'; this.dpr = Math.min(2, devicePixelRatio || 1); this.sized = false; this._ring = null; const coarse = matchMedia('(pointer: coarse)').matches; this.n.turn.hidden = this.turnOff || !(coarse && this.root.dataset.shape === 'tall'); if (!this.n.turn.hidden) { clearTimeout(this._tt); this._tt = setTimeout(() => { this.n.turn.hidden = true; }, 9000); } if (this.over?.fit) this.over.fit(); }
   _size() { if (this.sized || this.el.hidden) return; this.sized = true; for (const c of [this.n.map, this.n.tach]) { const w = Math.round(c.clientWidth * this.dpr), h = Math.round(c.clientHeight * this.dpr); if (w && (c.width !== w || c.height !== h)) { c.width = w; c.height = h; } } }
-  setVisible(b) { this.el.hidden = !b; if (b) { this.sized = false; this.c = {}; } }
+  setVisible(b) { this.el.hidden = !b; if (b) { this.sized = false; this.c = {}; this.sT = 0; this.lastRoad = ''; } }
   setRoute(route) { this.route = route || null; }               // line on both maps; null in free roam
   toast(msg, kind = '', ms = 2600) { const t = $(`<div class="toast ${kind}">${esc(msg)}</div>`); this.toasts.appendChild(t); while (this.toasts.children.length > 3) this.toasts.firstChild.remove(); setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 250); }, ms); return t; }
   _t(el, k, v) { if (this.c[k] !== v) { this.c[k] = v; el.textContent = v; } }
