@@ -24,7 +24,7 @@ class Remote {
   static uuid() { const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128; const h = [...b].map(x => x.toString(16).padStart(2, '0')).join(''); return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-'); }
   async id() { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(this.secret)); return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 24); }
   async ask(path, body) {
-    const stop = new AbortController(), t = setTimeout(() => stop.abort(), 10000); try {
+    const stop = new AbortController(), t = setTimeout(() => stop.abort(), 20000); try {
       const r = await fetch(this.url + '/rest/v1/' + path, { method: body ? 'POST' : 'GET', signal: stop.signal, cache: 'no-store', headers: { apikey: this.key, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
       const j = await r.json(); if (!r.ok) throw { code: j?.code || String(r.status) }; return j;
     } finally { clearTimeout(t); }
@@ -60,7 +60,7 @@ export class Board {
     }, e => { console.warn('leaderboard', e?.code); this.state = 'off'; this._un = null; this._tell(); });
   }
   async _pull() {
-    if (this._pulling) return; this._pulling = true; const key = this.key; try { const L = await this.net.rows(key); if (key === this.key) { this.rows = L.map(v => this._row({ id: String(v.id), data: () => ({ ...v, day: key }) })).filter(Boolean); this.state = 'live'; } } catch (e) { console.warn('leaderboard', e?.code || e?.name || e); if (this.state !== 'live') this.state = 'late'; } finally { this._pulling = false; this._tell(); }
+    if (this._pulling) return; this._pulling = true; const key = this.key; try { const L = await this.net.rows(key); if (key === this.key) { this.rows = L.map(v => this._row({ id: String(v.id), data: () => ({ ...v, day: key }) })).filter(Boolean); this.state = 'live'; this.miss = 0; } } catch (e) { console.warn('leaderboard', e?.code || e?.name || e); if (this.state !== 'live') this.state = 'late'; if ((this.miss = (this.miss || 0) + 1) < 5) setTimeout(() => this._pull(), 2500 * this.miss); } finally { this._pulling = false; this._tell(); }
   }
   _row(d) {                                                       // other people's data: keep only what makes sense
     const v = d.data(), t = v && +v.t; if (!v || v.day !== this.key || !(t > this.min && t < 3600)) return null;
