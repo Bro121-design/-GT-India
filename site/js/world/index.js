@@ -12,6 +12,7 @@ import { Terrain } from './terrain.js';
 import { Landmarks } from './landmarks.js';
 import { shopfronts } from './shops.js';
 import { LAYERS } from '../gfx/textures.js';
+import { Details } from './details.js';
 
 const T = 250, SIZE = [1, 2, 4];
 export const WORLD_TIERS = {
@@ -31,7 +32,7 @@ export class WorldView {
   }
   async init(onProgress = () => { }, start) {
     const g = this.gfx, M = g.mats; await g.ready?.catch?.(() => { }); this.props = new Props(g, this.city); await this.props.load(this.assets); onProgress(.12);
-    this.bld = shopfronts(g.makeBuilding()); this.landmarks = new Landmarks(g, this.city, this.props, this.bld); await this.landmarks.load(this.assets); onProgress(.2);
+    this.bld = shopfronts(g.makeBuilding()); this.landmarks = new Landmarks(g, this.city, this.props, this.bld); await this.landmarks.load(this.assets); this.details = new Details(g, this.city); await this.details.load(this.assets).catch(e => console.warn('details', e)); onProgress(.2);
     for (const k of ['asphalt', 'kerb', 'marking']) { const m = M[k]; if (!m.defines?.GFX_ROADCOORD && m.defines && k !== 'marking') { m.defines.GFX_ROADCOORD = ''; m.needsUpdate = true; } }
     const hedge = g.materials?.surface?.({ name: 'hedge', body: `{ vec3 q=abs(N); float s=.62; vec2 uv=q.y>.55?gfxUV(vGfxRel.xz,cameraPosition.xz,s):(q.x>q.z?gfxUV(vGfxRel.zy,cameraPosition.zy,s):gfxUV(vGfxRel.xy,cameraPosition.xy,s)); Srf t=gfxTap(${LAYERS.grass},uv); float n=texture(gfxNoise,W.xz*.9+W.y).g; sAlb=t.a*vec3(.78,1.02,.80)*(.35+1.5*t.h)*mix(.7,1.3,n)*vColor.g*2.; vec3 T=normalize(cross(vec3(0.,1.,.01),N)),B=cross(N,T); sN=normalize(N+(T*t.n.x+B*t.n.y)*1.4); sRough=.7; sAO=t.o*mix(.6,1.,t.h); }` });
     if (hedge) { hedge.vertexColors = true; }
@@ -45,7 +46,7 @@ export class WorldView {
     for (let i = 0; i < n; i++) { let w; try { w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); } catch { break; } w.jobs = 0; w.ok = false; w.onmessage = ({ data }) => { if (data.ready) { w.ok = true; return; } w.jobs--; if (data.done) this.arrive(data.done); else { console.warn('world: tile build failed', data.error); this.pending.delete(this.byId?.get(data.fail)); } }; w.onerror = e => { if (!w.ok) { this.workers = this.workers.filter(q => q !== w); w.terminate(); for (const [k, p] of this.pending) if (p.w === w) this.pending.delete(k); if (!this.workers.length) local(); } }; w.postMessage({ init: pl }); this.workers.push(w); }
     if (!this.workers.length) local();
   }
-  setQuality(t) { t = typeof t === 'object' && t ? t.quality : t; if (!WORLD_TIERS[t] || t === this.tier) return; this.tier = t; this.q = WORLD_TIERS[t]; this.flora?.configure(this.q); this.props?.configure(this.q); this.scan = 1e9; for (const b of this.blocks.values()) for (const m of b.meshes) m.castShadow = casts(this.q.cast, b.l, m.userData.k); }
+  setQuality(t) { t = typeof t === 'object' && t ? t.quality : t; if (!WORLD_TIERS[t] || t === this.tier) return; this.tier = t; this.q = WORLD_TIERS[t]; this.flora?.configure(this.q); this.props?.configure(this.q); this.details?.setQuality(t); this.scan = 1e9; for (const b of this.blocks.values()) for (const m of b.meshes) m.castShadow = casts(this.q.cast, b.l, m.userData.k); }
   setStartEdits() { if (this.editCount !== this.city.edits.length) { this.editCount = this.city.edits.length; for (const w of this.workers) w.postMessage({ edits: this.city.edits }); this.localB?.setEdits(this.city.edits); } }
 
   // ---- what should be on screen
@@ -106,7 +107,7 @@ export class WorldView {
     }
     if (this.cur && !this.blocks.has(this.cur.key)) this.cur = null; let bytes = 0; const cap = boost || q.upload, lim = boost ? 50 : 1.4;
     if (this.cur && !this.cur.queue.length) { this.finish(this.cur); this.cur = null; } while (bytes < cap && performance.now() - t0 < lim) { if (!this.cur) { const r = this.ready.shift(); if (!r) break; this.cur = this.begin(r); } if (this.cur.queue.length) bytes += this.step(this.cur); if (!this.cur.queue.length) { if (this.cur.meshes.length && !boost) break; this.finishing = this.cur; break; } } this.stats.uploadBytes += bytes;
-    this.flora.update(cam, this.dir, vel); this.flora.updateGrass(cam, this.city, boost ? 2000 : 14); this.props.update(cam, dt); this.terrain.update(cam); this.landmarks.update(cam, dt); const lake = this.terrain.lakeNear(cam.x, cam.z); this.lake = lake; const ms = performance.now() - t0; this.stats.last = ms; if (!boost) this.stats.worst = Math.max(this.stats.worst, ms);
+    this.flora.update(cam, this.dir, vel); this.flora.updateGrass(cam, this.city, boost ? 2000 : 14); this.props.update(cam, dt); this.terrain.update(cam); this.landmarks.update(cam, dt); this.details?.update(cam, dt); const lake = this.terrain.lakeNear(cam.x, cam.z); this.lake = lake; const ms = performance.now() - t0; this.stats.last = ms; if (!boost) this.stats.worst = Math.max(this.stats.worst, ms);
   }
   /** called by the main loop: true when a lake was made the mirror plane this frame */
   reflection(gfx = this.gfx) { if (!this.lake) return false; gfx.setReflectionPlane(this.lake.y, null, { water: true }); return true; }
@@ -117,5 +118,5 @@ export class WorldView {
     this.flora.last[0] = 1e9; this.update(p, .2, { x: 0, z: 0 }, 1);
   }
   get info() { const n = [0, 0, 0]; for (const b of this.blocks.values()) if (b.live) n[b.l]++; return { tiles: n, pending: this.pending.size, ready: this.ready.length, ...this.stats }; }
-  dispose() { for (const b of [...this.blocks.values()]) this.drop(b); for (const w of this.workers) w.terminate(); this.flora?.dispose(); this.props?.dispose(); this.terrain?.dispose(); this.landmarks?.dispose(); for (const m of this.pool) m.dispose(); this.pool.length = 0; }
+  dispose() { for (const b of [...this.blocks.values()]) this.drop(b); for (const w of this.workers) w.terminate(); this.flora?.dispose(); this.props?.dispose(); this.terrain?.dispose(); this.landmarks?.dispose(); this.details?.dispose(); for (const m of this.pool) m.dispose(); this.pool.length = 0; }
 }

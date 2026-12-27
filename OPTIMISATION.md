@@ -6,9 +6,9 @@ Measured on Jan Marg beside Sector 17, 844 x 390, Low setting. Frame rates are n
 
 | | Before | Now |
 |---|---|---|
-| Triangles per picture | 664,000 | 392,000 |
+| Triangles per picture | 664,000 | 400,000 |
 | of which the player's car | 308,000 | 96,000 |
-| Draw calls per picture | 282 | 227 |
+| Draw calls per picture | 282 | 235 |
 | Download before the menu opens | 35.7 MB | 11.1 MB |
 
 ## Done
