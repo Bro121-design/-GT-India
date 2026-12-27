@@ -1,8 +1,8 @@
 // node tests/physics/city.mjs [routeId=sector17] [skill=0.85] : AIDriver round a route on the real map, full and lite physics.
-import fs from 'fs'; import { City, gunzip } from '../../site/js/data.js';
+import { openCity } from '../city.mjs'; import fs from 'fs'; import { City, gunzip } from '../../site/js/data.js';
 import { CarPhysics, GT3RS, AIDriver } from '../../site/js/physics.js'; import { finite } from './mock.mjs';
 const D = new URL('../../site/data/', import.meta.url), id = process.argv[2] || 'sector17', skill = +(process.argv[3] || 0.85), dbg = process.argv[4];
-const c = new City(await gunzip(fs.readFileSync(new URL('city.bin', D))), new Uint8Array(fs.readFileSync(new URL('tiles.bin', D))));
+const c = await openCity();
 const route = c.routes.find((r) => r.id === id); if (!route) { console.log('routes:', c.routes.map((r) => r.id).join(' ')); process.exit(1); } let bad = 0;
 for (const lite of [false, true]) {
   const car = new CarPhysics(c, GT3RS, { lite }), ai = new AIDriver(route, { skill }), s = car.state, L = ai.line, g = {}; await c.preload(L.x[2], L.z[2], 1); ai.place(car, route.closed ? 0 : 2);

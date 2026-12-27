@@ -1,0 +1,4 @@
+// what a phone shows now: sector plate top left, no road name, higher chase and far cameras, cockpit
+const at = `const r=near('sector17'),p=r.points,i=40; await go(p[i],p[i+1],Math.atan2(-(p[i+2]-p[i]),-(p[i+3]-p[i+1])));`;
+module.exports = [{ name: 'ph-chase', js: `G.input.setTouchVisible(true); G.hud.resize(); ${at} step(8); G.hud.resize(); step(2); return Object.fromEntries(['.h-race','.h-sign','.h-map','.tp-rail i','.tp-pedal.brake','.h-gauge'].map(q=>{const r=document.querySelector(q)?.getBoundingClientRect(); return [q,r&&[r.left,r.top,r.right,r.bottom].map(Math.round)]}));` },
+  { name: 'ph-far', js: `G.cam.next(); step(4);` }, { name: 'ph-close', quiet: 0, js: `G.hud.el.hidden=true; G.input.setTouchVisible(false); look(-3.2,1.5,4.2,0,.6,.4,36)` }, { name: 'ph-front', js: `look(2.8,1.1,-4.6,0,.5,0,36)` }];

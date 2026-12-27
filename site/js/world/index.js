@@ -50,13 +50,16 @@ export class WorldView {
 
   // ---- what should be on screen
   want(x, z, ax, az, scale = 1) {
-    const C = this.city, L = [], r = this.q.r; for (let l = 0; l < 3; l++) { const n = SIZE[l], S = n * T, R = r[l] * scale; const i0 = Math.floor((Math.min(x, ax) - R) / S), i1 = Math.floor((Math.max(x, ax) + R) / S), j0 = Math.floor((Math.min(z, az) - R) / S), j1 = Math.floor((Math.max(z, az) + R) / S);
+    const C = this.city, L = [], r = this.q.r; for (let l = 0; l < 3; l++) { const n = SIZE[l], S = n * T, R = r[l] * scale; const lo = (v, t) => Math.max(Math.floor((v - R) / S), Math.floor(t / n)), hi = (v, t) => Math.min(Math.floor((v + R) / S), Math.ceil(t / n)), i0 = lo(Math.min(x, ax), C.tx0), i1 = hi(Math.max(x, ax), C.tx1), j0 = lo(Math.min(z, az), C.tz0), j1 = hi(Math.max(z, az), C.tz1);   // never beyond the map, wherever the camera is
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { if ((i + 1) * n <= C.tx0 || i * n >= C.tx1 || (j + 1) * n <= C.tz0 || j * n >= C.tz1) continue; const a = rectDist(x, z, i * S, j * S, S), b = rectDist(ax, az, i * S, j * S, S); if (Math.min(a, b) > R) continue; L.push({ key: l + ':' + i + ',' + j, l, i, j, p: (Math.min(a, b + 5) + b * .4) / r[l] + (l === 2 ? -.25 : l === 1 ? .02 : .06) }); } }
     return L.sort((a, b) => a.p - b.p);
   }
   request(w) {
-    const n = SIZE[w.l], tiles = []; for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const tx = w.i * n + a, tz = w.j * n + b; tiles.push({ tx, tz, bytes: this.city.has(tx, tz) ? this.city.tileBytes(tx, tz).slice() : null }); }
-    const id = this.nextId++, job = { id, level: w.l, n, tx: w.i * n, tz: w.j * n, tiles, detail: this.q.detail }; (this.byId ||= new Map()).set(id, w.key); const p = { id, w: null, l: w.l, i: w.i, j: w.j }; this.pending.set(w.key, p); if (this.workers.length) { const k = this.workers.reduce((a, b) => b.jobs < a.jobs ? b : a); k.jobs++; p.w = k; k.postMessage({ job }, tiles.filter(t => t.bytes).map(t => t.bytes.buffer)); } else if (this.localB) this.localB.job(job).then(r => this.arrive(r)); else this.pending.delete(w.key);
+    const n = SIZE[w.l], tiles = []; for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const tx = w.i * n + a, tz = w.j * n + b; tiles.push({ tx, tz, bytes: null }); }
+    const id = this.nextId++, job = { id, level: w.l, n, tx: w.i * n, tz: w.j * n, tiles, detail: this.q.detail }; (this.byId ||= new Map()).set(id, w.key); const p = { id, w: null, l: w.l, i: w.i, j: w.j }; this.pending.set(w.key, p); const send = () => {
+      if (this.pending.get(w.key) !== p) return; if (this.workers.length) { const k = this.workers.reduce((a, b) => b.jobs < a.jobs ? b : a); k.jobs++; p.w = k; k.postMessage({ job }, tiles.filter(t => t.bytes).map(t => t.bytes.buffer)); } else if (this.localB) this.localB.job(job).then(r => this.arrive(r)); else this.pending.delete(w.key);
+    };
+    Promise.all(tiles.map(async t => { if (this.city.has(t.tx, t.tz)) t.bytes = (await this.city.tileBytes(t.tx, t.tz)).slice(); })).then(send, () => { if (this.pending.get(w.key) === p) this.pending.delete(w.key); this.scan = 1e9; });   // no signal: asked again on the next look round
   }
   arrive(r) { const key = this.byId.get(r.id); this.byId.delete(r.id); const p = this.pending.get(key); if (!p || p.id !== r.id) return; r.key = key; r.i = p.i; r.j = p.j; this.stats.built[r.level]++; this.stats.buildMs += r.ms || 0; this.ready.push(r); }
 

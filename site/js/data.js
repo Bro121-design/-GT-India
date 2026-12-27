@@ -62,13 +62,15 @@ function inTris(m, x, z) {
   return false;
 }
 
+const REG = 8;                                     // tiles per side of one download piece (2 x 2 km)
 export class City {
-  constructor(raw, tilesGz) {
+  /** tiles: async (rx, rz) => bytes of data/t/<rx>_<rz>.bin */
+  constructor(raw, tiles) {
     const jl = new DataView(raw.buffer, raw.byteOffset).getUint32(4, true), m = JSON.parse(new TextDecoder().decode(raw.subarray(8, 8 + jl))), base = raw.byteOffset + 8 + jl;
     const get = n => { const [o, c, t] = m.idx[n]; return new TA[t](raw.buffer.slice(base + o, base + o + c * TA[t].BYTES_PER_ELEMENT)); };
     this.meta = m; this.attribution = m.attribution; this.origin = { lat: m.origin[0], lon: m.origin[1] };
     const [minX, maxX, minZ, maxZ] = m.bounds; this.bounds = { minX, maxX, minZ, maxZ }; this.tileSize = T; [this.tx0, this.tx1] = m.tx; [this.tz0, this.tz1] = m.tz; this.ntx = this.tx1 - this.tx0;
-    this.tilesGz = tilesGz; this.tileOff = get('tileOff'); this.cache = new Map(); this.pending = new Map(); this.edits = [];
+    this.source = tiles; this.pieces = new Map(); this.fetched = 0; this.tileOff = get('tileOff'); this.cache = new Map(); this.pending = new Map(); this.edits = [];
     const te = get('terrain'); this.H = Float32Array.from(te, v => v * m.terrain.scale); this.tm = m.terrain;
     this.far = { ...m.far, H: Float32Array.from(get('far'), v => v * m.far.scale) };       // coarse hills to the horizon (Shivaliks), metres rel. origin
     this.sec = get('sector');
@@ -117,13 +119,28 @@ export class City {
   }
   key(tx, tz) { return (tz - this.tz0) * this.ntx + tx - this.tx0; }
   has(tx, tz) { return tx >= this.tx0 && tx < this.tx1 && tz >= this.tz0 && tz < this.tz1; }
-  tileBytes(tx, tz) { const k = this.key(tx, tz); return this.tilesGz.subarray(this.tileOff[k], this.tileOff[k + 1]); }
+  /** one 2 x 2 km piece of the map, downloaded once when something near it is needed. Tries again when the signal drops */
+  piece(rx, rz) {
+    const k = rz * 100 + rx; let p = this.pieces.get(k); if (p) return p;
+    const get = async () => { for (let n = 0; ; n++) try { const b = await this.source(rx, rz); this.fetched += b.length; return b; } catch (e) { if (n > 5) { this.pieces.delete(k); throw e; } await new Promise(r => setTimeout(r, 400 * 2 ** n)); } };
+    this.pieces.set(k, p = get()); return p;
+  }
+  /** packed bytes of one tile */
+  async tileBytes(tx, tz) {
+    const i = tx - this.tx0, j = tz - this.tz0, rx = i / REG | 0, rz = j / REG | 0, b = await this.piece(rx, rz), O = this.tileOff, W = Math.min(this.ntx, rx * REG + REG); let o = 0;
+    for (let q = rz * REG; q < j; q++) o += O[q * this.ntx + W] - O[q * this.ntx + rx * REG]; const k = j * this.ntx + i; o += O[k] - O[j * this.ntx + rx * REG]; return b.subarray(o, o + O[k + 1] - O[k]);
+  }
+  /** start downloading the pieces along a list of points [x, z, x, z ...], a few at a time */
+  async prefetch(pts, r = 700, step = 60) {
+    const want = new Set(); for (let i = 0; i + 1 < pts.length; i += 2 * step) for (const dx of [-r, r]) for (const dz of [-r, r]) { const a = Math.floor((pts[i] + dx) / T) - this.tx0, b = Math.floor((pts[i + 1] + dz) / T) - this.tz0; if (a >= 0 && b >= 0 && a < this.ntx && b < this.tz1 - this.tz0) want.add((b / REG | 0) * 100 + (a / REG | 0)); }
+    for (const k of want) await this.piece(k % 100, k / 100 | 0).catch(() => { });
+  }
   /** async decoded tile (cached, LRU). null outside the map. */
   tile(tx, tz) {
     if (!this.has(tx, tz)) return Promise.resolve(null); const k = this.key(tx, tz), c = this.cache.get(k);
     if (c) { this.cache.delete(k); this.cache.set(k, c); return Promise.resolve(c); }
     let p = this.pending.get(k);
-    if (!p) { p = gunzip(this.tileBytes(tx, tz)).then(r => { const t = decodeTile(r); t.tx = tx; t.tz = tz; t.cx = tx * T + HALF; t.cz = tz * T + HALF; t.extra = []; for (const e of this.edits) this._edit(t, e); this.cache.set(k, t); this.pending.delete(k); while (this.cache.size > 420) this.cache.delete(this.cache.keys().next().value); return t; }); this.pending.set(k, p); }
+    if (!p) { p = this.tileBytes(tx, tz).then(gunzip).then(r => { const t = decodeTile(r); t.tx = tx; t.tz = tz; t.cx = tx * T + HALF; t.cz = tz * T + HALF; t.extra = []; for (const e of this.edits) this._edit(t, e); this.cache.set(k, t); this.pending.delete(k); while (this.cache.size > 420) this.cache.delete(this.cache.keys().next().value); return t; }).catch(() => { this.pending.delete(k); return null; }); this.pending.set(k, p); }
     return p;
   }
   tileNow(tx, tz) { return this.has(tx, tz) ? this.cache.get(this.key(tx, tz)) : null; }
@@ -172,6 +189,6 @@ export class City {
   fromLatLon(lat, lon) { return { x: (lon - this.origin.lon) * this.meta.mPerDeg[1], z: -(lat - this.origin.lat) * this.meta.mPerDeg[0] }; }
 }
 export async function loadCity(base = './data/', onProgress = () => { }) {
-  const total = 18.3e6; let n = 0; const cb = b => onProgress(Math.min(1, (n += b) / total));
-  const [c, t] = await Promise.all([download(base + 'city.bin', cb).then(gunzip), download(base + 'tiles.bin', cb)]); return new City(c, t);
+  const total = 1.13e6; let n = 0; const cb = b => onProgress(Math.min(1, (n += b) / total));
+  return new City(await download(base + 'city.bin', cb).then(gunzip), (rx, rz) => download(`${base}t/${rx}_${rz}.bin`, () => { }));
 }

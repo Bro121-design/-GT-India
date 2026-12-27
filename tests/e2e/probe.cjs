@@ -5,7 +5,7 @@ const srv = http.createServer((r, s) => { const u = r.url.split('?')[0], f = pat
 (async () => {
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] }), p = await b.newPage({ viewport: { width: W, height: H } }); p.setDefaultTimeout(150000);
   p.on('console', m => m.type() === 'error' && console.log('console', m.text().slice(0, 300))); p.on('console', m => m.type() === 'warning' && !/ReadPixels|GL Driver/.test(m.text()) && console.log('warn', m.text().slice(0, 200))); p.on('requestfailed', r => console.log('FAILED', r.url().slice(0, 120), r.failure()?.errorText)); p.on('response', r => r.status() >= 400 && console.log(r.status(), r.url())); p.on('pageerror', e => console.log('ERR', String(e.stack).slice(0, 400)));
-  await p.addInitScript(q => { try { localStorage.setItem('cgt.settings', JSON.stringify({ quality: q, fullscreen: false, mode: 'free', time: 'low', weather: 'dry', traffic: 0 })); } catch { } }, q);
+  await p.addInitScript(q => { try { localStorage.setItem('cgt.settings', JSON.stringify({ quality: q, fullscreen: false, mode: 'free', traffic: 0 })); localStorage.setItem('cgt.hour', 16.8); } catch { } }, q);
   await p.goto(`http://localhost:${port}/`); await p.waitForFunction(() => globalThis.__gt?.ready, null, { timeout: 150000 });
   await p.evaluate(async () => { const G = __gt; document.querySelector('.cg-menu .drive').click(); while (!G.session()) await new Promise(r => setTimeout(r, 100)); G.stop();
     globalThis.go = async (x, z, yaw) => { await G.city.preload(x, z, 1); await G.world.teleport(x, z); G.car.reset(x, z, yaw, 0); G.cam.first = true; G.gfx.post.hasPrev = false; };

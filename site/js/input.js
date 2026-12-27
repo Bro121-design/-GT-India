@@ -4,8 +4,8 @@
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 const curve = (v, p) => Math.sign(v) * Math.pow(Math.abs(v), p);
 const KEYS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hand' };
-const HITS = { KeyE: 'shiftUp', ShiftLeft: 'shiftUp', ShiftRight: 'shiftUp', KeyQ: 'shiftDown', ControlLeft: 'shiftDown', ControlRight: 'shiftDown', KeyC: 'camera', KeyR: 'reset', Escape: 'pause', KeyP: 'pause', KeyF: 'drsKey', KeyM: 'map' };
-const PAD = { 0: null, 1: 'drsKey', 2: 'shiftDown', 3: 'camera', 4: 'shiftDown', 5: 'shiftUp', 8: 'map', 9: 'pause', 12: 'shiftUp', 13: 'shiftDown', 15: 'reset' };
+const HITS = { KeyE: 'shiftUp', ShiftLeft: 'shiftUp', ShiftRight: 'shiftUp', KeyQ: 'shiftDown', ControlLeft: 'shiftDown', ControlRight: 'shiftDown', KeyC: 'camera', KeyR: 'reset', Escape: 'pause', KeyP: 'pause', KeyF: 'drsKey', KeyM: 'map', KeyT: 'traction' };
+const PAD = { 0: null, 1: 'drsKey', 2: 'shiftDown', 3: 'camera', 4: 'shiftDown', 5: 'shiftUp', 8: 'map', 9: 'pause', 14: 'traction', 12: 'shiftUp', 13: 'shiftDown', 15: 'reset' };
 const ICON = {                                                   // 24 px line drawings
   camera: '<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/>', pause: '<path d="M8 4v16M16 4v16" stroke-width="4"/>', reset: '<path d="M5 9a8 8 0 1 1-1 6"/><path d="M4 3v6h6"/>',
   hand: '<circle cx="12" cy="12" r="6"/><path d="M4 5a11 11 0 0 0 0 14M20 5a11 11 0 0 1 0 14M12 9v4M12 15v.5"/>', plus: '<path d="M12 5v14M5 12h14" stroke-width="3"/>', minus: '<path d="M5 12h14" stroke-width="3"/>', drs: '<path d="M3 17h18M4 9l16-4M6 17V9M18 17V6"/>'
@@ -18,7 +18,7 @@ export class Input {
     this.el = el || document.getElementById('ui') || document.body; this.enabled = true; this.source = 'keyboard'; this.held = {}; this.hits = {}; this.ks = 0; this.kt = 0; this.kb = 0; this.drsOn = false; this.look = 0; this.padPrev = [];
     this.opt = { transmission: 'auto', touchSteer: 'slider', drsAuto: true, vibration: true, sensitivity: 1 }; this.assists = { tc: 1, abs: true, esc: 1, steerAssist: 1 };
     this.t = { steer: 0, throttle: 0, brake: 0, hand: 0 }; this.tilt = { state: 'off', why: '', frame: '', on: false, lost: false, available: null, roll: 0, pitch: 0, zero: null, wait: 0, steer: 0, pos: 0, deg: 0, gas: 0, brk: 0, pedals: false, sens: 1, sign: 0, got: 0, quiet: 0 };
-    this.out = { throttle: 0, brake: 0, steer: 0, handbrake: 0, shiftUp: false, shiftDown: false, reverse: undefined, auto: true, tc: 1, abs: true, esc: 1, drs: false, steerAssist: 1, camera: false, pause: false, reset: false, map: false, lookX: 0 };
+    this.out = { throttle: 0, brake: 0, steer: 0, handbrake: 0, shiftUp: false, shiftDown: false, reverse: undefined, auto: true, tc: 1, abs: true, esc: 1, drs: false, steerAssist: 1, camera: false, pause: false, reset: false, map: false, traction: false, lookX: 0 };
     this._off = []; const on = (t, e, f, o) => { t.addEventListener(e, f, o); this._off.push(() => t.removeEventListener(e, f, o)); };
     on(window, 'keydown', e => this._key(e, true)); on(window, 'keyup', e => this._key(e, false)); on(window, 'blur', () => this.release()); on(document, 'visibilitychange', () => { if (document.hidden) { this.release(); if (this.enabled) this.hits.pause = true; } });
     on(window, 'gamepaddisconnected', () => { if (this.source === 'gamepad' && this.enabled) this.hits.pause = true; });
@@ -27,7 +27,7 @@ export class Input {
   }
   /* takes the object HUD.showMenu() resolves with */
   configure(c) {
-    const a = c.assists || {}; this.assists = { tc: +(a.tc ?? 1), abs: a.abs !== false, esc: +(a.esc ?? 1), steerAssist: +(a.steerAssist ?? 1) };
+    const a = c.assists || {}, tb = this.pad.querySelector('.tp-tc'); tb.setAttribute('aria-pressed', +(a.tc ?? 1) > 0); this.assists = { tc: +(a.tc ?? 1), abs: a.abs !== false, esc: +(a.esc ?? 1), steerAssist: +(a.steerAssist ?? 1) };
     const T = this.tilt, was = this.opt.touchSteer; Object.assign(this.opt, { transmission: c.transmission || 'auto', drsAuto: c.drsAuto !== false, vibration: c.vibration !== false, touchSteer: c.touchSteer || 'slider', sensitivity: c.sensitivity || 1 }); T.sens = c.tiltSens || 1; T.pedals = !!c.tiltPedals; this.drsOn = false;
     if (this.opt.touchSteer === 'tilt') { if (was !== 'tilt') T.zero = null; this._listen(); } else if (T.state !== 'asking') this._deaf('off'); T.on = this.opt.touchSteer === 'tilt' && T.state === 'live'; this._layout(); return this;
   }
@@ -49,7 +49,7 @@ export class Input {
       <div class="tp-pedals"><div class="tp-pedal brake" aria-label="Brake"><i></i><span>Brake</span></div><div class="tp-pedal throttle" aria-label="Throttle"><i></i><span>Gas</span></div></div>
       <button class="tp-btn tp-hand" data-hold="hand" aria-label="Handbrake">${svg('hand')}</button><button class="tp-btn tp-drs" data-hit="drsKey" aria-label="DRS"><span>DRS</span></button>
       <button class="tp-btn tp-down" data-hit="shiftDown" aria-label="Gear down">${svg('minus')}</button><button class="tp-btn tp-up" data-hit="shiftUp" aria-label="Gear up">${svg('plus')}</button>
-      <div class="tp-top"><button class="tp-btn" data-hit="reset" aria-label="Back to the road">${svg('reset')}</button><button class="tp-btn" data-hit="camera" aria-label="Change camera">${svg('camera')}</button><button class="tp-btn" data-hit="pause" aria-label="Pause">${svg('pause')}</button></div>`;
+      <div class="tp-top"><button class="tp-btn tp-tc" data-hit="traction" aria-label="Traction control" aria-pressed="true"><span>TC<i></i></span></button><button class="tp-btn" data-hit="reset" aria-label="Back to the road">${svg('reset')}</button><button class="tp-btn" data-hit="camera" aria-label="Change camera">${svg('camera')}</button><button class="tp-btn" data-hit="pause" aria-label="Pause">${svg('pause')}</button></div>`;
     (this.el.tagName === 'CANVAS' ? this.el.parentElement : this.el).appendChild(p); const q = s => p.querySelector(s); this.ui = { steer: q('.tp-steer'), rail: q('.tp-rail'), knob: q('.tp-rail b'), wheel: q('.tp-wheel'), wsvg: q('.tp-wheel svg'), lvl: q('.tp-tilt b'), ped: q('.tp-pedals'), brake: q('.brake'), thr: q('.throttle'), bi: q('.brake i'), ti: q('.throttle i') };
     // no scrolling, pinch zoom, double-tap zoom or long-press menu while driving
     on(p, 'touchstart', e => e.preventDefault(), { passive: false }); on(p, 'touchmove', e => e.preventDefault(), { passive: false }); on(p, 'contextmenu', e => e.preventDefault()); on(p, 'selectstart', e => e.preventDefault()); on(document, 'gesturestart', e => e.preventDefault(), { passive: false });
@@ -66,7 +66,7 @@ export class Input {
     });
     const up = e => { if (e.pointerId === S.id) { S.id = null; this.t.steer = 0; U.steer.classList.remove('on'); this._knob(0); } }; for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) on(U.steer, n, up);
     // pedals: one thumb can slide between them, two thumbs can press both. Higher on the pedal = more travel
-    const P = this.pp = new Map(), ped = e => { const r = U.ped.getBoundingClientRect(), b = U.brake.getBoundingClientRect(), th = U.thr.getBoundingClientRect(), mid = (b.right + th.left) / 2; P.set(e.pointerId, { k: e.clientX < mid ? 'brake' : 'throttle', v: clamp(.3 + (r.bottom - e.clientY) / r.height * 1.05, .3, 1) }); this._pedals(); };
+    const P = this.pp = new Map(), ped = e => { const r = U.ped.getBoundingClientRect(), b = U.brake.getBoundingClientRect(), th = U.thr.getBoundingClientRect(), k = e.clientX < (b.right + th.left) / 2 ? 'brake' : 'throttle'; P.set(e.pointerId, { k, v: clamp(.3 + ((k === 'brake' ? b : th).bottom - e.clientY) / r.height * 1.05, .3, 1) }); this._pedals(); };
     on(U.ped, 'pointerdown', e => { grab(U.ped, e); mark(); ped(e); }); on(U.ped, 'pointermove', e => { if (P.has(e.pointerId)) ped(e); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) on(U.ped, n, e => { if (P.delete(e.pointerId)) this._pedals(); });
     for (const b of p.querySelectorAll('button')) {
       on(b, 'pointerdown', e => { e.preventDefault(); grab(b, e); b.classList.add('on'); mark(); if (b.dataset.hit) this.hits[b.dataset.hit] = true; else this.t.hand = 1; if (this.opt.vibration) buzz(8); });
@@ -97,7 +97,7 @@ export class Input {
         const p = await this._perm; if (p && T.frame !== 'granted') { if (T.frame === 'unavailable') return no('none'); try { await p.request?.(['motion']); T.frame = String(await p.state?.('motion') || ''); } catch { return no('denied'); } if (T.frame === 'unavailable') return no('none'); if (T.frame && T.frame !== 'granted') return no('denied'); } a = ask();
       }
       let yes = false, why = 'none'; try { yes = await a === 'granted'; if (!yes) why = 'denied'; } catch { /* no tap behind this call, or the frame has no sensor */ }
-      this._listen(); T.got = 0; for (let i = 0; i < (yes ? 12 : 3) && T.got < 2; i++) await new Promise(r => setTimeout(r, 90));   // many short waits: a page that is busy loading does not use up the second. Data has the last word over the answer
+      this._listen(); T.got = 0; for (let i = 0; i < (yes ? 34 : 8) && T.got < 2; i++) await new Promise(r => setTimeout(r, 90));   // three seconds in many short waits: some phones need a while to wake the sensor. Data has the last word over the answer
       return T.got < 2 ? no(why) : true;
     }; T.state = 'asking'; T.why = ''; return this._job = run().finally(() => { this._job = null; });
   }
@@ -107,10 +107,14 @@ export class Input {
     if (this._motion) return; const T = this.tilt; if (T.state !== 'asking') T.state = 'wait'; T.got = 0; T.last = 0; let n = 0, raw = null;
     // Android reports the reaction to gravity (up), iOS gravity itself (down). Orientation angles mean the same on both, so they settle the sign; until then go by the platform
     if (!T.sign) T.sign = /iP(hone|ad|od)/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 ? -1 : 1;
-    this._orient = e => { if (!raw || e.beta == null || e.gamma == null) return; const b = e.beta * Math.PI / 180, c = e.gamma * Math.PI / 180, d = (-raw.x * Math.cos(b) * Math.sin(c) + raw.y * Math.sin(b) + raw.z * Math.cos(b) * Math.cos(c)) / Math.hypot(raw.x, raw.y, raw.z); if (Math.abs(d) < .7) return; n = Math.sign(d) === Math.sign(n) ? n + Math.sign(d) : Math.sign(d); if (Math.abs(n) > 4) { if (T.sign !== Math.sign(n)) { T.sign = Math.sign(n); T.last = 0; T.zero = null; T.wait = .2; } removeEventListener('deviceorientation', this._orient); } };
-    this._motion = e => {
-      const g = e.accelerationIncludingGravity; if (!g || g.x == null || g.y == null || g.z == null) return; raw = g; const m = Math.hypot(g.x, g.y, g.z) * T.sign; if (Math.abs(m) < 3) return;
-      const an = (screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI / 180, co = Math.cos(an), si = Math.sin(an), x = (g.x * co - g.y * si) / m, y = (g.x * si + g.y * co) / m, z = g.z / m;   // which way is up, in screen axes: x right, y to the top edge, z to the player
+    this._orient = e => {
+      if (e.beta == null || e.gamma == null) return; const b = e.beta * Math.PI / 180, c = e.gamma * Math.PI / 180, ux = -Math.cos(b) * Math.sin(c), uy = Math.sin(b), uz = Math.cos(b) * Math.cos(c);   // which way is up, worked out from the angles
+      if (!raw) { if (performance.now() - t0 > 700) feed(ux, uy, uz); return; } if (settled) return;           // phones that send angles but no acceleration can steer with the angles
+      const d = (raw.x * ux + raw.y * uy + raw.z * uz) / Math.hypot(raw.x, raw.y, raw.z); if (Math.abs(d) < .7) return; n = Math.sign(d) === Math.sign(n) ? n + Math.sign(d) : Math.sign(d); if (Math.abs(n) > 4) { settled = true; if (T.sign !== Math.sign(n)) { T.sign = Math.sign(n); T.last = 0; T.zero = null; T.wait = .2; } }
+    };
+    this._motion = e => { const g = e.accelerationIncludingGravity; if (!g || g.x == null || g.y == null || g.z == null) return; const m = Math.hypot(g.x, g.y, g.z) * T.sign; if (Math.abs(m) < 3) return; raw = g; feed(g.x / m, g.y / m, g.z / m); };
+    const t0 = performance.now(); let settled = false; const feed = (gx, gy, z) => {
+      const an = (screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI / 180, co = Math.cos(an), si = Math.sin(an), x = gx * co - gy * si, y = gx * si + gy * co;   // which way is up, in screen axes: x right, y to the top edge, z to the player
       const f = clamp(y * 2.5, 0, 1) * .5, roll = Math.asin(clamp(-x, -1, 1)) * (1 - f) + Math.atan2(-x, y) * f, w = clamp(y * 1.5, 0, 1) * .5, pitch = Math.atan2(z, y) * (1 - w) + Math.atan2(z, Math.hypot(x, y)) * w;   // roll: half way between turning the phone like a wheel and dipping one end, as hands do both. pitch: 0 upright, 90 degrees flat on a table
       const now = performance.now() / 1000, dt = now - T.last; if (!T.last || dt > .5) { T.roll = T.sroll = roll; T.pitch = T.spitch = pitch; } else { const k = 1 - Math.exp(-dt / .065), q = 1 - Math.exp(-dt / .25); T.roll += (roll - T.roll) * k; T.pitch += (pitch - T.pitch) * k; T.sroll += (roll - T.sroll) * q; T.spitch += (pitch - T.spitch) * q; }
       if (!T.zero && (T.wait -= T.last ? Math.min(dt, .1) : 0) <= 0 && T.got > 0) T.zero = { roll: T.sroll, pitch: T.spitch }; T.last = now; T.quiet = 0; if (++T.got >= 2 && T.state !== 'live') { T.state = 'live'; T.available = true; T.why = ''; T.on = this.opt.touchSteer === 'tilt'; this._layout(); } this._aim();
@@ -129,7 +133,7 @@ export class Input {
   update(dt, car) {
     const o = this.out, H = this.hits, h = this.held, t = this.t, v = car ? Math.abs(car.speed || 0) : 0; dt = Math.min(dt, .1);
     const pad = this._gamepad(H); this.hits = {};
-    for (const k of ['shiftUp', 'shiftDown', 'camera', 'pause', 'reset', 'map']) o[k] = !!H[k] && this.enabled;
+    for (const k of ['shiftUp', 'shiftDown', 'camera', 'pause', 'reset', 'map', 'traction']) o[k] = !!H[k] && this.enabled;
     if (!this.enabled) { this.ks = this.kt = this.kb = 0; o.throttle = o.brake = o.steer = o.handbrake = o.lookX = 0; o.drs = false; return o; }
     // keys: steering builds more slowly at speed, returns faster than it builds. CarPhysics.maxSteer() already limits the lock for the speed
     const tg = (h.right ? 1 : 0) - (h.left ? 1 : 0), q = clamp(v / 70, 0, 1), up = lerp(4.6, 2.1, q) * this.opt.sensitivity, back = lerp(7.5, 5, q), r = tg === 0 ? back : Math.sign(tg) !== Math.sign(this.ks) && this.ks ? back + up : up;
@@ -137,7 +141,7 @@ export class Input {
     let steer = this.ks, thr = this.kt, brk = this.kb, hand = h.hand ? 1 : 0;
     if (this.touchVisible) {
       const T = this.tilt; if (T.on) {
-        if ((T.quiet += dt) > 1.5) { T.lost = true; this._deaf('none'); T.why = 'none'; T.on = false; this._layout(); } steer += T.steer; if (Math.abs(T.steer) > .1) this.source = 'tilt'; if (this.lp !== T.pos) { this.lp = T.pos; this.ui.lvl.style.setProperty('--p', T.pos.toFixed(3)); }
+        if ((T.quiet += dt) > 4) { T.lost = true; this._deaf('none'); T.why = 'none'; T.on = false; this._layout(); } steer += T.steer; if (Math.abs(T.steer) > .1) this.source = 'tilt'; if (this.lp !== T.pos) { this.lp = T.pos; this.ui.lvl.style.setProperty('--p', T.pos.toFixed(3)); }
         if (T.pedals) { this._awake(); const own = this.pp.size > 0, a = own ? t.throttle : T.gas, b = own ? t.brake : T.brk; thr = Math.max(thr, a); brk = Math.max(brk, b); if (!own && (Math.abs(a - (this.fa || 0)) > .01 || Math.abs(b - (this.fb || 0)) > .01)) { this.fa = a; this.fb = b; this.ui.ti.style.transform = `scaleY(${a.toFixed(3)})`; this.ui.bi.style.transform = `scaleY(${b.toFixed(3)})`; } }
       } else { const s = t.steer; this.ts = (this.ts || 0) + (s - (this.ts || 0)) * (1 - Math.exp(-dt * lerp(24, 12, q))); if (Math.abs(this.ts) < .002 && !s) this.ts = 0; steer += this.ts * Math.min(1.15, this.opt.sensitivity); }
       thr = Math.max(thr, t.throttle); brk = Math.max(brk, t.brake); hand = Math.max(hand, t.hand);

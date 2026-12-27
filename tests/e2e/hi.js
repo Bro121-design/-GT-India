@@ -1,0 +1,1 @@
+module.exports = [{ name: 'hi-day', js: `const r=near('sector17'),p=r.points,i=40; await go(p[i],p[i+1],Math.atan2(-(p[i+2]-p[i]),-(p[i+3]-p[i+1]))); G.hud.resize(); step(8); return [G.gfx.quality,G.gfx.night,G.gfx.clock,G.errors];` }];

@@ -245,7 +245,7 @@ export class Race {
     this.world = world; this.route = route; this.mode = opts.mode || 'race';
     this.line = opts.line || new RouteLine(route); const L = this.line;
     this.closed = L.closed; this.laps = L.closed ? (this.mode === 'trial' ? (opts.laps || Infinity) : (opts.laps || route.laps || 1)) : 1;
-    this.store = store(opts.storage); this.key = 'cgt.best.' + route.id; this.playerName = opts.playerName || 'You';
+    this.store = store(opts.storage); this.key = 'cgt.best.' + (opts.key || route.id); this.playerName = opts.playerName || 'You';
     this.grip = 1 - .28 * (opts.wet || 0); this.diff = typeof opts.difficulty === 'number' ? clamp(opts.difficulty, 0, 1) : DIFF[opts.difficulty] ?? DIFF.medium;
     this.count0 = opts.countdown ?? 3; this.hold = opts.hold ?? 1.2;
     const n = this.mode === 'trial' ? 0 : clamp(Math.round(opts.opponents ?? 5), 0, 7);

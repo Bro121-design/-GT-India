@@ -27,7 +27,7 @@ export class Gfx {
     this.post = new Post(r, this.lab.quad); this.materials = new Materials(this); this.mats = this.materials.mats; this.scene.add(this.sky.mesh);
     this.focus = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.time = 0; this.hour = hour; this.wet = 0; this.fog = 0; this.lights = []; this.car = null; this.frame = 0; this.debug = 0;
     this.settings = { exposure: 1, motionBlur: 1, bloom: 0.045, vignette: 0.22, ao: 1, shafts: 1, reflections: 1, wind: 1 };
-    this.gov = new Governor(this); this.uniforms = addUniforms({}); this._bind = c => this.bind(c); this.applyTier(); this.setTime(hour, true);
+    this.sunQ = new THREE.Vector3(0, 1, 0); this.clock = false; this.gov = new Governor(this); this.uniforms = addUniforms({}); this._bind = c => this.bind(c); this.applyTier(); this.setTime(hour, true);
     this.ready = this.lab.loadOverrides(base).then(async j => { syncScale(); if (j && j.hdri) await this.loadHDRI(base + j.hdri, j); return this; }).catch(() => this);
   }
   get envMap() { return this.sky.envRT.texture; }
@@ -37,7 +37,7 @@ export class Gfx {
   get stats() { return { calls: this._calls || 0, triangles: this._tris || 0, quality: this.quality, scale: this.scale, ms: this.gov.ms || 0 }; }
 
   applyTier() {
-    const q = this.tier; this.csm.configure(q.cascades, q.shadow, q.splits, q.cadence); this.lampPool.max = q.lamps; this.lampPool.res = 512; this.sky.setSize(q.pano[0], q.pano[1], q.pano[2]); this.planar.scale = q.planar || 0.25; this.planar.far = this.quality === 'ultra' ? 700 : 420; this.probe.enabled = q.probe > 0; this.probe.ready = 0; G[I.PROBE * 4 + 3] = 0;
+    const q = this.tier; this.csm.configure(q.cascades, q.shadow, q.splits, q.cadence); this.lampPool.max = q.lamps; this.lampPool.res = 512; this.sky.setSize(q.pano[0], q.pano[1], q.pano[2]); this.sky.strips = q.pano[3]; this.planar.scale = q.planar || 0.25; this.planar.far = this.quality === 'ultra' ? 700 : 420; this.probe.enabled = q.probe > 0; this.probe.ready = 0; G[I.PROBE * 4 + 3] = 0;
     this.post.configure(q); G[I.WET * 4 + 3] = q.post ? 1 : 0; for (const m of this.materials.all) if (m.alphaTest > 0 && m.alphaToCoverage !== (q.msaa > 0)) { m.alphaToCoverage = q.msaa > 0; m.needsUpdate = true; }
     this.resize(this.w, this.h, this.dpr);
   }
@@ -51,8 +51,15 @@ export class Gfx {
   }
   /** hour 0..24 local time. now = true bakes the clouds at once, otherwise they are spread over about ten frames. */
   setTime(hour, now = false) {
-    this.hour = ((hour % 24) + 24) % 24; const s = this.sky; s.setTime(this.hour, this.wet, this.fog, now || !s.envRT); if (s.envRT && s.strip < 0) this.scene.environment = s.envRT.texture;
-    const n = s.night; this.scene.environmentIntensity = 1.12 + 0.30 * Math.max(0, 1 - Math.max(0, s.sunDir.y) * 2.4) * (1 - n); this.mats.lampGlow.color.setRGB(0.55 + 16 * n, 0.55 + 14.2 * n, 0.52 + 11.6 * n); const mist = Math.exp(-(((this.hour - 6.6) / 1.1) ** 2)) * 0.0011;
+    const s = this.sky; s.setTime(((hour % 24) + 24) % 24, this.wet, this.fog, now || !s.envRT); if (s.envRT && s.strip < 0) this.scene.environment = s.envRT.texture; this.hour = ((hour % 24) + 24) % 24; this._light();
+  }
+  /** the city's own clock: day flows into night and back while clock is true */
+  _tick(dt) {
+    const s = this.sky; if (s.run(dt)) this.scene.environment = s.envRT.texture; if (s.jump || !s.A || (this.ck = (this.ck || 0) + 1) % 5) return; this.hour = s.visual % 24; s.apply(s.compute(this.hour, this.wet, this.fog)); this._light();
+  }
+  _light() {
+    const s = this.sky, n = s.night; if (this.sunQ.distanceToSquared(s.sunDir) > 1.4e-5) this.sunQ.copy(s.sunDir);                                // shadows follow in steps of a fifth of a degree, or every map would be redrawn every frame
+    this.scene.environmentIntensity = (1.12 + 0.30 * Math.max(0, 1 - Math.max(0, s.sunDir.y) * 2.4) * (1 - n)) * (s.envK || 1); this.mats.lampGlow.color.setRGB(0.55 + 16 * n, 0.55 + 14.2 * n, 0.52 + 11.6 * n); const mist = Math.exp(-(((this.hour - 6.6) / 1.1) ** 2)) * 0.0011;
     set4(I.SUN, s.sunDir.x, s.sunDir.y, s.sunDir.z, n); set4(I.FOG, 0.00026 + 0.0012 * this.fog + 0.00010 * this.wet, 1 / 1100, mist + 0.020 * this.fog * this.fog + 0.0010 * this.fog, 1 / (22 + 40 * this.fog));
     set4(I.FOG2, G[I.FOG2 * 4], 0, 1, 2.2e4); this.renderer.toneMappingExposure = s.exposure * this.settings.exposure; const ts = Math.max(0, s.sunDir.y); G[I.SH * 4 + 1] = 0.38 * (1 - n) * Math.min(1, ts * 9); G[I.SH * 4 + 2] = 0.0125; G[I.SH * 4 + 3] = 1;
   }
@@ -71,7 +78,7 @@ export class Gfx {
   biasLayer(m, kind = 'over') { const o = m.onBeforeCompile, k = m.customProgramCacheKey.call(m); m.onBeforeCompile = (s, r) => { o.call(m, s, r); s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + LAYER_BIAS[kind]); }; m.customProgramCacheKey = () => k + '|bias-' + kind; m.needsUpdate = true; return m; }
 
   update(dt, focus, vel) {
-    this.time += dt; if (focus) this.focus.copy(focus); if (vel) this.vel.copy(vel); const s = this.sky; if (s.strip >= 0 && s.tick(false)) this.scene.environment = s.envRT.texture; const t = this.time;
+    this.time += dt; if (focus) this.focus.copy(focus); if (vel) this.vel.copy(vel); const s = this.sky; if (this.clock) this._tick(dt); else if (s.strip >= 0 && s.tick(false)) { this.scene.environment = s.envRT.texture; this._light(); } const t = this.time;
     set4(I.SUNCOL, s.sunCol[0], s.sunCol[1], s.sunCol[2], t); const gust = (0.55 + 0.45 * Math.sin(t * 0.23) * Math.sin(t * 0.071 + 1)) * this.settings.wind; set4(I.WIND, 0.83, 0.55, gust, t);
     const o = I.FOG2 * 4; G[o] += (this.focus.y - G[o]) * (Math.abs(this.focus.y - G[o]) > 20 ? 1 : Math.min(1, dt)); G[o + 1] = this.tier.shafts ? this.settings.shafts * (1 - s.night) : 0;
     G[I.WET * 4] = this.wet; G[I.WET * 4 + 1] = Math.max(0, (this.wet - 0.25) / 0.75);
@@ -82,7 +89,7 @@ export class Gfx {
   render(dt = 1 / 60) {
     const r = this.renderer, cam = this.camera, q = this.tier, s = this.sky; if (!this.w || !this.h) return; r.info.reset(); this.frame++; const now = performance.now(); this.gov.tick(now);
     r.toneMappingExposure = s.exposure * this.settings.exposure; if (this.head) this.head.update(s.night); else G[I.HEADD * 4 + 3] = 0;
-    this.csm.update(cam, s.sunDir, s.sunCol, this.frame < 3); this.lampPool.update(this.focus, s.night, now);
+    this.csm.update(cam, this.sunQ, s.sunCol, this.frame < 3); this.lampPool.update(this.focus, s.night, now);
     const p = this.planar; this._refl = 0; if (q.planar && this.settings.reflections > 0 && (p.water || this.wet > 0.05)) { if (!p.set) p.y = this.focus.y; p.point.set(this.focus.x, p.y, this.focus.z); if (p.render(this.scene, cam, this._bind)) this._refl = this.settings.reflections; }
     if (this.probe.enabled && this.car) { const first = this.probe.ready < 6; this.probe.render(this.scene, this.car, first ? 6 : q.probe, this._bind); G[I.PROBE * 4 + 3] = 1; } else G[I.PROBE * 4 + 3] = 0;
     G[I.RES * 4] = 1 / this.rw; G[I.RES * 4 + 1] = 1 / this.rh; G[I.RES * 4 + 2] = 0; G[I.RES * 4 + 3] = this.frame % 64; this.bind(cam);

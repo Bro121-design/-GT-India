@@ -1,4 +1,5 @@
 // Street furniture from props.glb (with built-in stand-ins), sign lettering, street lamps for gfx.lampPool, landmarks.
+import { loadGLB as readModel } from '../car.js';
 import * as THREE from 'three';
 import { InstSet, SPECIES } from './flora.js';
 import { Mesh } from './geom.js';
@@ -16,7 +17,7 @@ export function merge(list) {
   for (const { g, col } of list) { const p = g.attributes.position, n = g.attributes.normal, c = g.attributes.color, u = g.attributes.uv, k = p.count; for (let q = 0; q < k; q++) { P[(v + q) * 3] = p.getX(q); P[(v + q) * 3 + 1] = p.getY(q); P[(v + q) * 3 + 2] = p.getZ(q); N[(v + q) * 3] = n.getX(q); N[(v + q) * 3 + 1] = n.getY(q); N[(v + q) * 3 + 2] = n.getZ(q); for (let e = 0; e < 3; e++) C[(v + q) * 4 + e] = (c ? c.getComponent(q, e) : 1) * (col ? col[e] : 1); if (u) { U[(v + q) * 2] = u.getX(q); U[(v + q) * 2 + 1] = u.getY(q); } } for (let q = 0; q < g.index.count; q++) I[i++] = g.index.getX(q) + v; v += k; }
   const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(P, 3)); o.setAttribute('normal', new THREE.BufferAttribute(N, 3)); o.setAttribute('color', new THREE.BufferAttribute(C, 4)); o.setAttribute('uv', new THREE.BufferAttribute(U, 2)); o.setIndex(new THREE.BufferAttribute(I, 1)); o.computeBoundingSphere(); return o;
 }
-export async function loadGLB(url) { try { const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'); return (await new GLTFLoader().register(p => { p.textureLoader = new THREE.TextureLoader(p.options.manager); return { name: 'cgt_img' }; }).loadAsync(url)).scene; } catch (e) { return null; } }
+export const loadGLB = url => readModel(url).catch(() => null);
 
 const NAMES = ['lamp_single', 'lamp_double', 'traffic_signal', 'sector_sign', 'bus_stop', 'water_tower', 'power_tower'];
 export class Props {

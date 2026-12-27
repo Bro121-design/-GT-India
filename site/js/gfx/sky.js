@@ -52,6 +52,7 @@ export class Sky {
     this.hf = hf;
     this.tRT = new THREE.WebGLRenderTarget(256, 64, hf); this.mRT = new THREE.WebGLRenderTarget(32, 32, hf);
     this.vRT = new THREE.WebGLRenderTarget(256, 128, { ...hf, wrapS: THREE.RepeatWrapping });
+    this.vRT2 = new THREE.WebGLRenderTarget(256, 128, { ...hf, wrapS: THREE.RepeatWrapping });      // the same for the hour being painted ahead
     TEX.gfxSkyTex = { value: shared(this.vRT.texture) };
     const sq2 = 'float sq2(float x){return x*x;}\n';
     this.tMat = fsMat(`precision highp float; in vec2 vUv; out vec4 o; ${ATMO}
@@ -70,13 +71,13 @@ export class Sky {
         // night: airglow plus a warm city glow low on the horizon
         float hz=exp(-max(d.y,0.)*5.5); { float lm=dot(L,vec3(.3,.6,.1)); L=mix(L,lm*vec3(1.07,.975,.93),.30*exp(-max(d.y,0.)*5.)); } L+=nightC.a*(nightC.rgb*(.45+.75*hz)+vec3(.0150,.0100,.0062)*hz*hz);
         o=vec4(max(L,0.),1.); }`, { turb: { value: 2.6 }, tLUT: { value: this.tRT.texture }, mLUT: { value: this.mRT.texture }, sunDir: { value: this.trueSun }, E0: { value: new THREE.Vector3(...E0) }, tw: { value: 1 }, nightC: { value: new THREE.Vector4(0.0011, 0.0017, 0.0036, 0) } });
-    this.panoSize = [1024, 384]; this.panoA = null; this.panoB = null; this.vol = null; this.strip = -1; this.steps = 30; this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.panoSize = [1024, 384]; this.panoA = null; this.panoB = null; this.panoC = null; this.A = this.C = this.raw = this.baking = null; this.mix = 0; this.strips = 30; this.vol = null; this.strip = -1; this.steps = 30; this.pmrem = new THREE.PMREMGenerator(renderer);
     this.eqRT = new THREE.WebGLRenderTarget(1024, 512, hf); this.eqRT.texture.mapping = THREE.EquirectangularReflectionMapping; this.envRT = null; this.hdri = null;
     this.makeMesh();
   }
   setSize(w, h, steps) {
     if (this.panoA && this.panoSize[0] === w) { this.steps = steps; return; }
-    this.panoSize = [w, h]; this.steps = steps; for (const k of ['panoA', 'panoB']) { if (this[k]) this[k].dispose(); this[k] = new THREE.WebGLRenderTarget(w, h, { ...this.hf, wrapS: THREE.RepeatWrapping }); }
+    this.panoSize = [w, h]; this.steps = steps; this.A = this.C = this.raw = this.baking = null; this.strip = -1; this.mix = 0; if (this.skyU) this.skyU.mixP.value = 0; { const e = w < 1500 ? 512 : 1024; if (this.eqRT.width !== e) this.eqRT.setSize(e, e / 2), this.envRT?.dispose(), this.envRT = null; } for (const k of ['panoA', 'panoB', 'panoC']) { if (this[k]) this[k].dispose(); this[k] = new THREE.WebGLRenderTarget(w, h, { ...this.hf, wrapS: THREE.RepeatWrapping }); }
     if (this.cMat) { this.cMat.dispose(); this.cMat = null; } this.dirty = true;
   }
   makeVolume() {
@@ -114,18 +115,18 @@ export class Sky {
           acc=mix(hzs*(1.-T),acc,far); T=mix(1.,T,mix(.55,1.,far)); acc=mix(acc*.55,acc,1.); col=acc; }
         // high thin cirrus
         if(d.y>.02){ float tc=(-b+sqrt(b*b-cc+sq2(RG+9.))); vec2 q=(d*tc).xz; q=mat2(.86,.5,-.5,.86)*q; float n=textureLod(noise2,q*vec2(.0035,.013)+par.y,0.).r*.6+textureLod(noise2,q*vec2(.012,.05),0.).g*.4; float ci=smoothstep(.50,.86,n)*.30*smoothstep(.02,.14,d.y)*(1.-par.z*.7); vec3 Lc=Es*(hg(c,.72)+.05)*1.3+zen*.55; bg=mix(bg,bg*(1.-ci)+Lc*ci,1.); }
-        o=vec4(bg*T+col,T); }`, { turb: { value: this.turb }, tLUT: { value: this.tRT.texture }, mLUT: { value: this.mRT.texture }, vol: { value: this.vol.texture }, sky: { value: this.vRT.texture }, noise2: TEX.gfxNoise, sunDir: { value: this.sunDir }, E0: { value: new THREE.Vector3(...E0) }, moonL: { value: new THREE.Vector3() }, par: { value: new THREE.Vector4() } });
+        o=vec4(bg*T+col,T); }`, { turb: { value: this.turb }, tLUT: { value: this.tRT.texture }, mLUT: { value: this.mRT.texture }, vol: { value: this.vol.texture }, sky: { value: this.vRT2.texture }, noise2: TEX.gfxNoise, sunDir: { value: this.sunDir }, E0: { value: new THREE.Vector3(...E0) }, moonL: { value: new THREE.Vector3() }, par: { value: new THREE.Vector4() } });
   }
   makeMesh() {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 1, 3, -1, 1, -1, 3, 1]), 3));
-    this.skyU = { pano: { value: null }, sunD: { value: this.trueSun }, sunL: { value: new THREE.Vector3() }, moonD: { value: new THREE.Vector3(0.45, 0.62, 0.64).normalize() }, nightA: { value: 0 }, fogMix: { value: new THREE.Vector4() }, sky: TEX.gfxSkyTex, gain: { value: 1 } };
+    this.skyU = { pano: { value: null }, pano2: { value: null }, mixP: { value: 0 }, sunD: { value: this.trueSun }, sunL: { value: new THREE.Vector3() }, moonD: { value: new THREE.Vector3(0.45, 0.62, 0.64).normalize() }, nightA: { value: 0 }, fogMix: { value: new THREE.Vector4() }, sky: TEX.gfxSkyTex, gain: { value: 1 } };
     const m = new THREE.ShaderMaterial({ uniforms: this.skyU, depthWrite: false, depthTest: true, fog: false,
       vertexShader: `varying vec3 vD; void main(){ vec2 p=position.xy; vec3 v=vec3((p.x+projectionMatrix[2][0])/projectionMatrix[0][0],(p.y+projectionMatrix[2][1])/projectionMatrix[1][1],-1.); vD=v*mat3(viewMatrix); gl_Position=vec4(p,1.,1.); }`,
-      fragmentShader: `varying vec3 vD; uniform sampler2D pano,sky; uniform vec3 sunD,sunL,moonD; uniform float nightA,gain; uniform vec4 fogMix; ${SKYUV}
-        vec4 bic(vec2 uv){ vec2 s=vec2(textureSize(pano,0)); vec2 p=uv*s-.5,f=fract(p); p-=f; vec2 w0=(1.-f)*(1.-f)*(1.-f)/6.,w1=(4.-6.*f*f+3.*f*f*f)/6.,w3=f*f*f/6.,w2=1.-w0-w1-w3; vec2 g0=w0+w1,g1=w2+w3; vec2 a=(p-.5+w1/g0)/s+0./s,b=(p+1.5+w3/g1)/s; a=(p+vec2(-.5)+w1/g0)/s; b=(p+vec2(1.5)+w3/g1)/s;
+      fragmentShader: `varying vec3 vD; uniform sampler2D pano,pano2,sky; uniform vec3 sunD,sunL,moonD; uniform float nightA,gain,mixP; uniform vec4 fogMix; ${SKYUV}
+        vec4 bic(sampler2D pano,vec2 uv){ vec2 s=vec2(textureSize(pano,0)); vec2 p=uv*s-.5,f=fract(p); p-=f; vec2 w0=(1.-f)*(1.-f)*(1.-f)/6.,w1=(4.-6.*f*f+3.*f*f*f)/6.,w3=f*f*f/6.,w2=1.-w0-w1-w3; vec2 g0=w0+w1,g1=w2+w3; vec2 a=(p-.5+w1/g0)/s+0./s,b=(p+1.5+w3/g1)/s; a=(p+vec2(-.5)+w1/g0)/s; b=(p+vec2(1.5)+w3/g1)/s;
           return (textureLod(pano,a,0.)*g0.x+textureLod(pano,vec2(b.x,a.y),0.)*g1.x)*g0.y+(textureLod(pano,vec2(a.x,b.y),0.)*g0.x+textureLod(pano,b,0.)*g1.x)*g1.y; }
         float hs(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
-        void main(){ vec3 d=normalize(vD); float e=asin(clamp(d.y,-1.,1.)); vec2 uv=vec2(atan(d.z,d.x)*.15915494+.5, sqrt(clamp(e+.02,0.,1.5908)/1.5908)); vec4 c=bic(uv);
+        void main(){ vec3 d=normalize(vD); float e=asin(clamp(d.y,-1.,1.)); vec2 uv=vec2(atan(d.z,d.x)*.15915494+.5, sqrt(clamp(e+.02,0.,1.5908)/1.5908)); vec4 c=bic(pano,uv); if(mixP>.001) c=mix(c,bic(pano2,uv),mixP);
           float cs=dot(d,sunD); float a=acos(clamp(cs,-1.,1.)); float disc=smoothstep(.0056,.0044,a); float mu=clamp(1.-a/.0050,0.,1.); vec3 col=c.rgb+sunL*c.a*c.a*disc*(.45+.55*sqrt(mu))*smoothstep(-.012,.004,d.y);
           if(nightA>.01){ vec3 q=d*210.; vec3 i=floor(q); float s=hs(i); vec3 f=fract(q)-.5; float st=step(.9935,s)*smoothstep(.30,.02,length(f))*smoothstep(.03,.35,d.y); col+=vec3(.9,.95,1.1)*st*.05*fract(s*917.)*c.a*c.a*nightA;
             float ma=acos(clamp(dot(d,moonD),-1.,1.)); col+=vec3(.85,.9,1.)*nightA*c.a*(smoothstep(.0085,.0076,ma)*.35+.010*exp(-ma*26.)); }
@@ -140,36 +141,57 @@ export class Sky {
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 900; this.mesh.name = 'gfx-sky'; this.mesh.matrixAutoUpdate = false; this.mesh.castShadow = false;
     this.mesh.raycast = () => {};
   }
-  // recompute everything that depends on the hour. Heavy part (cloud panorama) is spread over frames unless now = true.
-  setTime(hour, wet, fog, now) {
-    sunDirection(hour, this.trueSun); const el = Math.asin(this.trueSun.y); this.wet = wet; this.fog = fog;
-    const deg = el * 180 / Math.PI; const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
-    this.night = ss(0.5, -8, deg); this.vMat.uniforms.tw.value = 1 + 9 * ss(-1.5, -8, deg) * ss(-19, -11, deg); const T = transmittance(Math.sin(el), this.turb, []); const dim = 1 - 0.35 * wet - 0.5 * fog;
-    const moon = ss(-3, -8, deg);
-    if (deg > -2.5) { this.sunDir.copy(this.trueSun); if (this.sunDir.y < 0.03) { this.sunDir.y = 0.03; this.sunDir.normalize(); } for (let k = 0; k < 3; k++) this.sunCol[k] = E0[k] * T[k] * dim; }
-    else { this.sunDir.copy(this.skyU.moonD.value); const m = 0.030 * moon * dim; this.sunCol[0] = 0.72 * m; this.sunCol[1] = 0.85 * m; this.sunCol[2] = 1.1 * m; }
-    this.trueE = [E0[0] * T[0], E0[1] * T[1], E0[2] * T[2]];
+  /** everything that follows from the hour as plain numbers: sun, moon, colours, camera exposure */
+  compute(hour, wet = this.wet || 0, fog = this.fog || 0) {
+    hour = ((hour % 24) + 24) % 24; const S = { hour, wet, fog, trueSun: new THREE.Vector3(), sunDir: new THREE.Vector3(), sunCol: [0, 0, 0] }; sunDirection(hour, S.trueSun); const el = Math.asin(S.trueSun.y), deg = S.deg = el * 180 / Math.PI; const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+    S.night = ss(0.5, -8, deg); S.tw = 1 + 9 * ss(-1.5, -8, deg) * ss(-19, -11, deg); const T = transmittance(Math.sin(el), this.turb, []), dim = S.dim = 1 - 0.35 * wet - 0.5 * fog; S.moon = ss(-3, -8, deg);
+    if (deg > -2.5) { S.sunDir.copy(S.trueSun); if (S.sunDir.y < 0.03) { S.sunDir.y = 0.03; S.sunDir.normalize(); } for (let k = 0; k < 3; k++) S.sunCol[k] = E0[k] * T[k] * dim; }
+    else { S.sunDir.copy(this.skyU.moonD.value); const m = 0.030 * S.moon * dim; S.sunCol = [0.72 * m, 0.85 * m, 1.1 * m]; }
+    S.trueE = [E0[0] * T[0], E0[1] * T[1], E0[2] * T[2]];
     // camera exposure: incident light metering with partial adaptation, so noon stays brighter than dusk
-    const Eh = (this.trueE[1] * 0.9 * Math.max(Math.sin(el), 0) + 1.55 * ss(-9, 45, deg) ** 1.15 + 0.004) * (1 - 0.25 * wet);
-    this.exposure = Math.min(5.2, 1.55 * Math.pow(Eh, -0.56)) * (1 + 0.0 * fog);
-    this.r.info; const key = [hour.toFixed(3), wet.toFixed(2), fog.toFixed(2)].join();
-    if (key === this.key && !this.dirty) return; this.key = key; this.dirty = false;
-    if (!this.vol) this.makeVolume(); if (!this.cMat) this.cloudMat();
-    const n4 = this.vMat.uniforms.nightC.value; n4.w = this.night;
-    this.q.draw(this.tMat, this.tRT); this.q.draw(this.mMat, this.mRT); this.q.draw(this.vMat, this.vRT);
-    const cu = this.cMat.uniforms; cu.turb.value = this.turb; { const k = deg > -2.5 ? 1 : 0; cu.E0.value.set(E0[0] * k, E0[1] * k, E0[2] * k); } cu.moonL.value.set(0.6, 0.75, 1.0).multiplyScalar(0.03 * moon); cu.par.value.set(Math.min(0.95, this.cover + 0.30 * wet), 0.137, this.night, wet);
-    this.skyU.nightA.value = this.night; this.skyU.fogMix.value.x = 0.0007 + 0.06 * fog * fog; this.skyU.sunL.value.set(...this.trueE).multiplyScalar(26 * dim);
-    this.strip = 0; if (now) while (this.strip >= 0) this.tick(true); else this.pending = true;
+    const Eh = (S.trueE[1] * 0.9 * Math.max(Math.sin(el), 0) + 1.55 * ss(-9, 45, deg) ** 1.15 + 0.004) * (1 - 0.25 * wet); S.exposure = Math.min(5.2, 1.55 * Math.pow(Eh, -0.56)); return S;
   }
-  tick(all) {                                                // one strip of the cloud panorama per frame, then swap + PMREM
-    if (this.strip < 0) return false; const [w, h] = this.panoSize; const NS = all ? 1 : 10;
-    if (this.strip < NS) { const rt = this.panoB; const y0 = Math.floor(h * this.strip / NS), y1 = Math.floor(h * (this.strip + 1) / NS); rt.scissorTest = true; rt.scissor.set(0, y0, w, y1 - y0); this.q.draw(this.cMat, rt); rt.scissorTest = false; this.strip++; if (this.strip < NS || !all) return false; }
-    this.strip = -1; if (!this.sMat) this.sMat = fsMat(`precision highp float; uniform sampler2D t; uniform vec2 px; in vec2 vUv; out vec4 o; void main(){ vec4 s=vec4(0.); float w=0.; for(int y=-2;y<=2;y++) for(int x=-2;x<=2;x++){ float k=exp(-float(x*x+y*y)*.42); s+=textureLod(t,vUv+vec2(float(x),float(y))*px,0.)*k; w+=k; } o=s/w; }`, { t: { value: null }, px: { value: new THREE.Vector2() } });
-    this.sMat.uniforms.t.value = this.panoB.texture; this.sMat.uniforms.px.value.set(1 / w, 1 / h); this.q.draw(this.sMat, this.panoA); this.skyU.pano.value = this.panoA.texture; this.bakeEnv(); this.r.setRenderTarget(null); return true;
+  _view(S, rt) { const u = this.vMat.uniforms; if (!this.luts) { this.luts = true; this.q.draw(this.tMat, this.tRT); this.q.draw(this.mMat, this.mRT); } u.sunDir.value = S.trueSun; u.tw.value = S.tw; u.nightC.value.w = S.night; this.q.draw(this.vMat, rt); }
+  /** the light of this very moment: cheap, called several times a second while the clock runs */
+  apply(S) {
+    this.trueSun.copy(S.trueSun); this.sunDir.copy(S.sunDir); this.sunCol = S.sunCol; this.trueE = S.trueE; this.night = S.night; this.exposure = S.exposure; this.wet = S.wet; this.fog = S.fog; this._view(S, this.vRT);
+    this.skyU.nightA.value = S.night; this.skyU.fogMix.value.x = 0.0007 + 0.06 * S.fog * S.fog; this.skyU.sunL.value.set(...S.trueE).multiplyScalar(26 * S.dim); this.envK = this.envS ? this.envS.exposure / S.exposure : 1;
   }
-  bakeEnv() {
+  _paint(S) {                                                // start painting the cloud panorama of an hour, a strip per frame
+    if (!this.vol) this.makeVolume(); if (!this.cMat) this.cloudMat(); this.baking = S; this._view(S, this.vRT2); const cu = this.cMat.uniforms, k = S.deg > -2.5 ? 1 : 0;
+    cu.turb.value = this.turb; cu.sunDir.value = S.sunDir; cu.E0.value.set(E0[0] * k, E0[1] * k, E0[2] * k); cu.moonL.value.set(0.6, 0.75, 1.0).multiplyScalar(0.03 * S.moon); cu.par.value.set(Math.min(0.95, this.cover + 0.30 * S.wet), 0.137, S.night, S.wet); this.strip = 0;
+  }
+  /** jump to an hour. now = true paints at once, otherwise the clouds follow over the next second */
+  setTime(hour, wet, fog, now) {
+    const S = this.compute(hour, wet, fog), key = [hour.toFixed(3), wet.toFixed(2), fog.toFixed(2)].join(); this.apply(S); if (key === this.key && !this.dirty) return; this.key = key; this.dirty = false; this.jump = true; this.raw = this.C = null; this.mix = this.skyU.mixP.value = 0;
+    this._paint(S); if (now) while (this.strip >= 0) this.tick(true);
+  }
+  tick(all) {
+    if (this.strip < 0) return false; const [w, h] = this.panoSize, NS = all ? 1 : this.strips, rt = this.panoB, y0 = Math.floor(h * this.strip / NS), y1 = Math.floor(h * (this.strip + 1) / NS);
+    if (y1 > y0) { rt.scissorTest = true; rt.scissor.set(0, y0, w, y1 - y0); this.q.draw(this.cMat, rt); rt.scissorTest = false; } this.r.setRenderTarget(null); if (++this.strip < NS) return false;
+    this.strip = -1; const S = this.baking; this.baking = null; if (!this.jump) { this.raw = S; return false; }
+    this.jump = false; this._soften(this.panoA); this.A = S; this.skyU.pano.value = this.panoA.texture; this.bakeEnv(S); this.r.setRenderTarget(null); return true;
+  }
+  _soften(to) {
+    const [w, h] = this.panoSize; if (!this.sMat) this.sMat = fsMat(`precision highp float; uniform sampler2D t; uniform vec2 px; in vec2 vUv; out vec4 o; void main(){ vec4 s=vec4(0.); float w=0.; for(int y=-2;y<=2;y++) for(int x=-2;x<=2;x++){ float k=exp(-float(x*x+y*y)*.42); s+=textureLod(t,vUv+vec2(float(x),float(y))*px,0.)*k; w+=k; } o=s/w; }`, { t: { value: null }, px: { value: new THREE.Vector2() } });
+    this.sMat.uniforms.t.value = this.panoB.texture; this.sMat.uniforms.px.value.set(1 / w, 1 / h); this.q.draw(this.sMat, to); this.r.setRenderTarget(null);
+  }
+  /* running clock. Panorama A shows the last painted hour, C the next one; the sky cross-fades from A to C while the hour after that is painted into B.
+     Twilight changes fast and gets close steps, full night hardly changes. Returns true when the light from the sky was renewed. */
+  static pace(h) { return h >= 5 && h < 19.6 ? 1 / 36 : 1 / 17; }       // hours per second: a day of about 8.5 minutes, a night of about 2.7
+  static step(h) { return h >= 5 && h < 7.4 || h >= 17 && h < 19.7 ? .1 : h >= 7.4 && h < 17 ? Math.min(.35, Math.max(.05, 17 - h)) : Math.min(1.2, Math.max(.1, ((5 - h) % 24 + 24) % 24)); }
+  get visual() { return !this.A ? 12 : this.C ? this.A.hour + ((this.C.hour - this.A.hour + 24) % 24) * this.mix : this.A.hour; }
+  run(dt) {
+    if (!this.A || this.jump) return this.tick(false); let env = false; if (this.strip >= 0) this.tick(false);
+    if (!this.C) { if (this.raw) { this._soften(this.panoC); this.C = this.raw; this.raw = null; this.mix = 0; this.skyU.pano2.value = this.panoC.texture; this.envDue = true; } }
+    else if (this.envDue) { this.envDue = false; this.bakeEnv(this.C); this.r.setRenderTarget(null); env = true; }
+    else { const d = (this.C.hour - this.A.hour + 24) % 24 || .1; this.mix += dt * Sky.pace(this.visual) / d; if (this.mix >= 1) { [this.panoA, this.panoC] = [this.panoC, this.panoA]; this.A = this.C; this.C = null; this.mix = 0; this.skyU.pano.value = this.panoA.texture; this.key = ''; } }
+    this.skyU.mixP.value = this.mix; if (!this.raw && this.strip < 0) { const h = (this.C || this.A).hour; this._paint(this.compute(h + Sky.step(h))); } return env;
+  }
+  bakeEnv(S = this.envS || this.A) {
+    this.envS = S; this.envK = S.exposure / this.exposure;
     if (!this.eqMat) this.eqMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, toneMapped: false, fog: false,
-      uniforms: { pano: { value: null }, sky: TEX.gfxSkyTex, sunD: { value: this.sunDir }, sunE: { value: new THREE.Vector3() }, hdri: { value: null }, hd: { value: new THREE.Vector4(0, 0, 1, 0) }, lamp: { value: 0 } },
+      uniforms: { pano: { value: null }, sky: { value: this.vRT2.texture }, sunD: { value: this.sunDir }, sunE: { value: new THREE.Vector3() }, hdri: { value: null }, hd: { value: new THREE.Vector4(0, 0, 1, 0) }, lamp: { value: 0 } },
       vertexShader: `out vec2 vUv; flat out vec3 vE; uniform sampler2D sky; ${SKYUV} void main(){ vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); vE=vec3(0.); for(int i=0;i<64;i++){ float z=(float(i)+.5)/64.; float r=sqrt(z); float y=sqrt(1.-z); float a=float(i)*2.39996; vE+=textureLod(sky,gfxSkyUV(vec3(cos(a)*r,y,sin(a)*r)),0.).rgb; } vE*=3.14159/64.; }`,
       fragmentShader: `precision highp float; in vec2 vUv; flat in vec3 vE; out vec4 o; uniform sampler2D pano,sky,hdri; uniform vec3 sunD,sunE; uniform vec4 hd; uniform float lamp; ${SKYUV}
         void main(){ float a=(vUv.x-.5)*6.2831853,e=(vUv.y-.5)*3.14159265; vec3 d=vec3(cos(a)*cos(e),sin(e),sin(a)*cos(e)); vec3 c;
@@ -182,7 +204,7 @@ export class Sky {
             // night: light of the surrounding city that reaches every surface (not drawn in the visible sky)
             c+=lamp*mix(vec3(.030,.0225,.0155),vec3(.0125,.0125,.0150),smoothstep(-.1,.75,d.y))*mix(1.,.62,smoothstep(0.,-.3,d.y)); }
           o=vec4(c,1.); }` });
-    const u = this.eqMat.uniforms; u.pano.value = this.panoA.texture; u.sunE.value.set(...this.sunCol); u.lamp.value = this.night;
+    const u = this.eqMat.uniforms; u.pano.value = (S === this.C ? this.panoC : this.panoA).texture; u.sunD.value = S.sunDir; u.sunE.value.set(...S.sunCol); u.lamp.value = S.night;
     if (this.hdri) { u.hdri.value = this.hdri.tex; u.hd.value.set(1, this.hdri.rot || 0, this.hdri.gain || 1, 0); } else u.hd.value.x = 0;
     this.q.draw(this.eqMat, this.eqRT); this.envRT = this.pmrem.fromEquirectangular(this.eqRT.texture, this.envRT); this.envVersion = (this.envVersion || 0) + 1;
   }

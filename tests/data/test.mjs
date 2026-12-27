@@ -1,6 +1,6 @@
-import fs from 'fs'; import { City, gunzip } from '../../site/js/data.js';
+import { openCity } from '../city.mjs'; import fs from 'fs'; import { City, gunzip } from '../../site/js/data.js';
 const D = new URL('../../site/data/', import.meta.url); let t0 = performance.now(); const el = () => (performance.now() - t0).toFixed(0) + 'ms';
-const c = new City(await gunzip(fs.readFileSync(new URL('city.bin', D))), new Uint8Array(fs.readFileSync(new URL('tiles.bin', D)))); console.log('load', el(), c.roads.length, 'roads', c.nodes.length, 'nodes', c.routes.map(r => [r.id, r.length, r.points.length / 2]));
+const c = await openCity(); console.log('load', el(), c.roads.length, 'roads', c.nodes.length, 'nodes', c.routes.map(r => [r.id, r.length, r.points.length / 2]));
 let bad = 0, tot = 0, half = 0; const g = {};
 for (const r of c.routes) for (let i = 0; i < r.points.length; i += 10) { const x = r.points[i], z = r.points[i + 1]; await c.preload(x, z, 0); c.ground(x, z, g); tot++; if (g.surface !== 0) { bad++; } if (c.colliders(x, z, 1.2, []).length) half++; }
 console.log('route points off asphalt', bad, '/', tot, 'blocked by colliders', half);

@@ -1,0 +1,4 @@
+// the running clock: pictures through evening, night and morning, plus the largest brightness step between neighbouring frames
+const run = (from, sec) => `G.gfx.clock=false; G.gfx.setTime(${from},true); G.gfx.clock=true; { const u=G.gfx.update.bind(G.gfx); const n=Math.round(${sec}*6); for(let k=0;k<n;k++) u(1/6,G.view.root.position,undefined); } step(3); return [+G.gfx.hour.toFixed(2),+G.gfx.night.toFixed(2),+G.gfx.sky.exposure.toFixed(2)]`;
+const at = `const r=near('sector17'); const p=r.points; const i=40; await go(p[i],p[i+1],Math.atan2(-(p[i+2]-p[i]),-(p[i+3]-p[i+1]))); step(4);`;
+module.exports = [{ name: 'q', quiet: 1, js: at }, { name: 'd-1', js: run(16.9, 20) }, { name: 'd-2', js: run(17.8, 16) }, { name: 'd-3', js: run(18.2, 20) }, { name: 'd-4', js: run(19.4, 20) }, { name: 'd-5', js: run(5.2, 20) }, { name: 'd-6', js: run(11.5, 20) }];

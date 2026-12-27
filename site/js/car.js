@@ -5,7 +5,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 // textures inside a model go through <img>: the page's security policy blocks fetch() of blob: addresses
 export const imgTextures = parser => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'cgt_img' }; };
 const loader = new GLTFLoader().register(imgTextures);
-export async function loadGLB(url) { return (await loader.loadAsync(url)).scene; }
+/** a .glb file, plain or gzip-packed (the packed game ships them gzip-packed, a good half smaller) */
+const kept = new Map();
+export function readGLB(url) { let p = kept.get(url); if (!p) { kept.set(url, p = fetchGLB(url)); p.finally(() => setTimeout(() => kept.delete(url), 20000)).catch(() => { }); } return p; }      // props.glb is asked for twice in a row: one download
+async function fetchGLB(url) {
+  const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); const b = await r.arrayBuffer(), h = new Uint8Array(b, 0, 2);
+  return h[0] === 31 && h[1] === 139 ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b;
+}
+export async function loadGLB(url) { return (await loader.parseAsync(await readGLB(url), './')).scene; }
 
 // model material name -> factory on gfx.mats (paint is made per car). Anything not listed keeps the model's own material.
 const BIND = { carbon: 'carbon', glass: 'carGlass', glass_dark: 'carGlass', rubber: 'rubber', disc: 'brakeDisc' };
@@ -118,10 +125,10 @@ export class CarCamera {
     const d = Math.atan2(Math.sin(ty - this.yaw), Math.cos(ty - this.yaw)); this.yaw += d * (1 - Math.exp(-dt * 7)); this.look += (lookX * 2.6 - this.look) * (1 - Math.exp(-dt * 9)); this.g += ((s.gLong || 0) - this.g) * (1 - Math.exp(-dt * 5));
     let fov = 58; const k = Math.min(1, sp / 85);
     if (this.mode < 2) {
-      const far = this.mode === 1, dist = (far ? 7.6 : 5.35) + k * .7 + Math.max(-.35, Math.min(.35, this.g * .28)), h = far ? 2.35 : 1.62, a = this.yaw + this.look; fov = (far ? 54 : 58) + k * 15;
+      const far = this.mode === 1, dist = (far ? 8.3 : 5.75) + k * .7 + Math.max(-.35, Math.min(.35, this.g * .28)), h = far ? 3.0 : 2.12, a = this.yaw + this.look; fov = (far ? 54 : 58) + k * 15;
       V.set(s.x + Math.sin(a) * dist, s.y + h, s.z + Math.cos(a) * dist); const gy = world.height(V.x, V.z) + .45; if (V.y < gy) V.y = gy;
       if (this.first) this.lift = V.y; this.lift += (V.y - this.lift) * (1 - Math.exp(-dt * 12)); c.position.set(V.x, Math.max(gy, this.lift), V.z);
-      V.set(s.x - Math.sin(a) * 3.2, s.y + (far ? .9 : .98), s.z - Math.cos(a) * 3.2); c.up.copy(UP); c.lookAt(V);
+      V.set(s.x - Math.sin(a) * 3.2, s.y + (far ? .95 : 1.0), s.z - Math.cos(a) * 3.2); c.up.copy(UP); c.lookAt(V);
     } else {
       const a = view.anchor(this.mode === 2 ? 'cam_hood' : 'cam_cockpit'); if (a) V.copy(a.position); else if (this.mode === 2) V.set(0, 1.08, -.75); else V.set(.36, 1.02, .12); fov = this.mode === 2 ? 62 + k * 12 : 66 + k * 8;
       V.x += -(s.gLat || 0) * .012; V.z += this.g * .012; V.applyQuaternion(Q); c.position.set(s.x + V.x, s.y + V.y, s.z + V.z); c.quaternion.copy(Q); c.rotateY(this.look); c.rotateX(-.045);

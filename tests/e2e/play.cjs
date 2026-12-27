@@ -9,18 +9,18 @@ const srv = http.createServer((r, s) => { const f = path.join(root, decodeURICom
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });
   const c = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch }), p = await c.newPage(), log = [];
   p.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') log.push(m.type() + ': ' + m.text().slice(0, 300)); }); p.on('pageerror', e => log.push('PAGEERROR ' + String(e.stack).slice(0, 500))); p.on('requestfailed', r => log.push('FAILED ' + r.url())); p.on('response', r => { if (r.status() >= 400) log.push(r.status() + ' ' + r.url()); });
-  await p.addInitScript(q => { try { localStorage.setItem('cgt.settings', JSON.stringify({ v: 1, quality: q.q, fullscreen: false, mode: q.mode, routeId: 'sector17', laps: 1, rivals: 3, time: q.time, weather: q.weather })); } catch { } }, { q, mode: /trial/.test(scen) ? 'trial' : /free/.test(scen) ? 'free' : 'race', time: /night/.test(scen) ? 'night' : /noon/.test(scen) ? 'noon' : 'low', weather: /wet/.test(scen) ? 'wet' : /fog/.test(scen) ? 'fog' : 'dry' });
+  await p.addInitScript(q => { try { localStorage.setItem('cgt.settings', JSON.stringify({ v: 1, quality: q.q, fullscreen: false, mode: q.mode, routeId: 'sector17', laps: 1, rivals: 3, })); localStorage.setItem('cgt.hour', { night: 21, noon: 12.5, low: 16.8 }[q.time]); } catch { } }, { q, mode: /free/.test(scen) ? 'free' : 'daily', time: /night/.test(scen) ? 'night' : /noon/.test(scen) ? 'noon' : 'low', weather: /wet/.test(scen) ? 'wet' : /fog/.test(scen) ? 'fog' : 'dry' });
   const shot = async n => { await p.screenshot({ path: out + `${scen}-${q}-${n}.png`, timeout: 60000 }); console.log('shot', n, el()); };
   try {
     await p.goto(`http://localhost:${port}/`); await p.waitForFunction(() => globalThis.__gt?.ready || globalThis.__gt?.errors.length, null, { timeout: 150000, polling: 500 }); console.log('ready', el(), await p.evaluate(() => __gt.errors));
     if (/^menu/.test(scen) || touch) await shot('menu');
     if (!/^menu/.test(scen)) {
-      const mode = /trial/.test(scen) ? 'trial' : /race/.test(scen) ? 'race' : 'free';
+      const mode = /daily/.test(scen) ? 'daily' : 'free';
       const res = await p.evaluate(async ({ mode, q, touch, scen }) => {
         const G = __gt; G.stop(); const r = G.gfx.render.bind(G.gfx); G.real = r; G.gfx.render = () => { };
         document.querySelector('.cg-menu .drive').click(); for (let i = 0; i < 200 && !G.session(); i++) await new Promise(r => setTimeout(r, 100)); if (!G.session()) throw new Error('Drive button did not start a session');
         const rt = G.city.routes[0]; if (mode === 'free') G.car.reset(rt.points[0], rt.points[1], Math.atan2(-(rt.points[2] - rt.points[0]), -(rt.points[3] - rt.points[1])), 0);
-        G.ai = new G.Phys.AIDriver(G.city.routes[0], { skill: .7 }); G.autopilot = (car, dt) => G.ai.drive(car, dt); const t = performance.now(); let top = 0;
+        G.ai = new G.Phys.AIDriver(mode === 'daily' ? G.session().o.route : G.city.routes[0], { skill: .7 }); G.autopilot = (car, dt) => G.ai.drive(car, dt); const t = performance.now(); let top = 0;
         for (let i = 0; i < 60 * 24; i++) { G.frame(1 / 60, 0); top = Math.max(top, G.car.state.kmh); if (i % 20 === 0) await new Promise(r => setTimeout(r)); }
         const s = G.car.state; return { ms: Math.round(performance.now() - t), top: Math.round(top), kmh: Math.round(s.kmh), x: Math.round(s.x), z: Math.round(s.z), road: G.city.nearestRoad(s.x, s.z, 50), race: G.session().raceState && (({ phase, position, lap, distance, time }) => ({ phase, position, lap, distance, time }))(G.session().raceState) };
       }, { mode, q, touch, scen }); console.log(JSON.stringify(res), el());

@@ -67,7 +67,7 @@ def put(n,a):
     global pos
     a=np.ascontiguousarray(a); b=a.tobytes(); pad=(-len(b))%4; idx[n]=[pos,a.size,{'int16':'i2','uint16':'u2','uint8':'u1','uint32':'u4','float32':'f4','int32':'i4'}[a.dtype.name]]; blobs.append(b+b'\0'*pad); pos+=len(b)+pad
 T_=sum([pickle.load(open(BK+f'tiles{i}.pkl','rb')) for i in range(3)],[]); T_.sort(key=lambda t:(t[0][1],t[0][0])); 
-off=np.r_[0,np.cumsum([len(t[1]) for t in T_])]; open(OUT+'tiles.bin','wb').write(b''.join(t[1] for t in T_)); put('tileOff',off.astype(np.uint32))
+off=np.r_[0,np.cumsum([len(t[1]) for t in T_])]; open(BK+'tiles.bin','wb').write(b''.join(t[1] for t in T_)); put('tileOff',off.astype(np.uint32))
 put('terrain',np.round(tr['H']*50).astype(np.int16)); put('far',np.round(far['H']*10).astype(np.int16)); put('sector',SA)
 import re
 for r in roads:
@@ -97,7 +97,7 @@ meta=dict(v=1,origin=[LAT0,LON0],mPerDeg=[MLAT,MLON],bounds=[X0,X1,Z0,Z1],tile=T
  attribution='Map data © OpenStreetMap contributors, Overture Maps Foundation, Google Open Buildings, Microsoft. Elevation: Terrain Tiles (SRTM). Some building heights from the player\'s TerraPrinter model.')
 j=json.dumps(meta,separators=(',',':'),ensure_ascii=False).encode(); j+=b' '*((-len(j))%4)
 raw=b'CGT1'+np.uint32(len(j)).tobytes()+j+b''.join(blobs); open(OUT+'city.bin','wb').write(gzip.compress(raw,9,mtime=0))
-print('meta json',len(j),'raw',len(raw)/1e6,'gz',os.path.getsize(OUT+'city.bin')/1e6,'tiles',os.path.getsize(OUT+'tiles.bin')/1e6)
+print('meta json',len(j),'raw',len(raw)/1e6,'gz',os.path.getsize(OUT+'city.bin')/1e6,'tiles',os.path.getsize(BK+'tiles.bin')/1e6); import subprocess,sys; subprocess.run([sys.executable,os.path.join(os.path.dirname(os.path.abspath(__file__)),'split_tiles.py'),BK+'tiles.bin',OUT+'city.bin',OUT+'t'],check=True)
 import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt; from matplotlib.collections import LineCollection
 f,a=plt.subplots(figsize=(11,10)); a.add_collection(LineCollection([r['p'] for r,k in zip(roads,rank) if k<=3],colors='#999',lw=.6)); a.add_collection(LineCollection([r['p'] for r,k in zip(roads,rank) if k==5],colors='#ddd',lw=.25))
 for r,c in zip(routes,['r','b','g','orange','m']): 
