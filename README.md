@@ -11,6 +11,10 @@ An online racing game that runs in the browser: a GT3 RS-style car on a 1:1 map 
 
 ## Play
 
+**[bro121-design.github.io/-GT-India](https://bro121-design.github.io/-GT-India/)**
+
+To run it on your own computer:
+
 It is a static site with no build step. Serve the `site` folder and open it in a browser with WebGL 2:
 
 ```bash
