@@ -1,7 +1,5 @@
 /* Chandigarh GT interface. Raw concrete carries everything; enamel marks what you touch. Sizes step along the Modulor: 4 6 10 16 26 43 70 113 183 296 */
 @font-face { font-family: "Anek Latin"; src: url(fonts/anek-latin.woff2) format("woff2"); font-weight: 100 800; font-stretch: 75% 125%; font-display: swap; }
-@font-face { font-family: "Anek Devanagari"; src: url(fonts/anek-devanagari.woff2) format("woff2"); font-weight: 100 800; font-display: swap; unicode-range: U+0900-097F, U+200C-200D; }
-@font-face { font-family: "Anek Gurmukhi"; src: url(fonts/anek-gurmukhi.woff2) format("woff2"); font-weight: 100 800; font-display: swap; unicode-range: U+0A00-0A7F, U+200C-200D; }
 @font-face { font-family: "Stardos Stencil"; src: url(fonts/stardos-stencil.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
 
 .cg {
@@ -9,7 +7,7 @@
   --red: #c9301c; --yellow: #f2b705; --green: #16794b; --blue: #1b4f9c;
   --k: 1; --u: calc(var(--k) * 1px); --stencil: "Stardos Stencil", "Stencil Std", Rockwell, Georgia, serif;
   --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
-  font: 500 calc(var(--u) * 16)/1.25 "Anek Latin", "Anek Devanagari", "Anek Gurmukhi", "Noto Sans", "Segoe UI", Roboto, sans-serif; color: var(--ink);
+  font: 500 calc(var(--u) * 16)/1.25 "Anek Latin", "Noto Sans", "Segoe UI", Roboto, sans-serif; color: var(--ink);
   -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
 }
 .cg *, .cg *::before { box-sizing: border-box; }
@@ -43,16 +41,14 @@
 .h-race .best:empty { display: none; }
 .cg[data-over] :is(.cg-hud, .cg-touch) { visibility: hidden; }
 
-/* road board: blue, white border, three scripts, with the sector plate beside it */
+/* road board: blue, white border, with the sector plate beside it */
 .cg-hud .h-sign { top: calc(var(--st) + var(--u) * 14); left: 50%; transform: translateX(-50%); display: flex; align-items: stretch; gap: calc(var(--u) * 5); max-width: calc(100vw - var(--u) * 40); }
-.h-sign .road { display: grid; grid-template-columns: auto auto auto; column-gap: calc(var(--u) * 10); align-items: center; background: var(--blue); color: #fff; padding: calc(var(--u) * 6) calc(var(--u) * 14); box-shadow: inset 0 0 0 calc(var(--u) * 2) var(--blue), inset 0 0 0 calc(var(--u) * 4) #fff; }
-.h-sign .road .v { grid-row: span 2; background: #fff; color: var(--blue); font-weight: 800; padding: .02em .38em; font-size: calc(var(--u) * 17); }
-.h-sign .en { grid-column: 2 / span 2; font-weight: 700; font-size: calc(var(--u) * 24); line-height: 1.1; white-space: nowrap; }
-.h-sign .hi, .h-sign .pa { font-weight: 600; font-size: calc(var(--u) * 14.5); line-height: 1.25; white-space: nowrap; }
-.h-sign .hi:empty, .h-sign .pa:empty { display: none; }
+.h-sign .road { display: grid; grid-template-columns: auto auto; column-gap: calc(var(--u) * 10); align-items: center; background: var(--blue); color: #fff; padding: calc(var(--u) * 6) calc(var(--u) * 14); box-shadow: inset 0 0 0 calc(var(--u) * 2) var(--blue), inset 0 0 0 calc(var(--u) * 4) #fff; }
+.h-sign .road .v { background: #fff; color: var(--blue); font-weight: 800; padding: .02em .38em; font-size: calc(var(--u) * 17); }
+.h-sign .en { font-weight: 700; font-size: calc(var(--u) * 24); line-height: 1.1; white-space: nowrap; }
 .h-sign .sec { display: flex; align-items: center; gap: calc(var(--u) * 8); background: var(--enamel); color: var(--ink); padding: calc(var(--u) * 4) calc(var(--u) * 12); }
 .h-sign .sec b { font: 700 calc(var(--u) * 40)/1 var(--stencil); }
-.h-sign .sec span { display: grid; font-size: calc(var(--u) * 12.5); line-height: 1.18; font-weight: 600; } .h-sign .sec i { font-style: normal; }
+.h-sign .sec span { font-size: calc(var(--u) * 19); line-height: 1.1; font-weight: 700; }
 .h-sign .sec.name span { display: none; } .h-sign .sec.name b { font: 700 calc(var(--u) * 19)/1.1 "Anek Latin", sans-serif; }
 
 /* instruments */
@@ -85,7 +81,7 @@
 .cg:is([data-shape=phone], [data-shape=tall], [data-touch="1"]) .h-list { display: none; }
 .cg:is([data-shape=phone], [data-touch="1"]) .h-sign { top: calc(var(--st) + var(--u) * 8); left: 51%; }
 .cg:is([data-shape=phone], [data-shape=tall], [data-touch="1"]) .h-sign .road { padding: calc(var(--u) * 5) calc(var(--u) * 10); column-gap: calc(var(--u) * 7); } .cg:is([data-shape=phone], [data-shape=tall], [data-touch="1"]) .h-sign .en { font-size: calc(var(--u) * 17); } .cg:is([data-shape=phone], [data-shape=tall], [data-touch="1"]) .h-sign .v { font-size: calc(var(--u) * 13); }
-.cg:is([data-shape=phone], [data-shape=tall], [data-touch="1"]) .h-sign :is(.hi, .pa) { font-size: calc(var(--u) * 12); } .cg:is([data-shape=phone], [data-shape=tall], [data-touch="1"]) .h-sign .sec { padding: calc(var(--u) * 2) calc(var(--u) * 8); gap: calc(var(--u) * 5); } .cg:is([data-shape=phone], [data-shape=tall], [data-touch="1"]) .h-sign .sec b { font-size: calc(var(--u) * 27); } .cg:is([data-shape=phone], [data-shape=tall], [data-touch="1"]) .h-sign .sec.name b { font-size: calc(var(--u) * 15); } .cg:is([data-shape=phone], [data-shape=tall], [data-touch="1"]) .h-sign .sec span { font-size: calc(var(--u) * 9.5); }
+.cg:is([data-shape=phone], [data-shape=tall], [data-touch="1"]) .h-sign .sec { padding: calc(var(--u) * 2) calc(var(--u) * 8); gap: calc(var(--u) * 5); } .cg:is([data-shape=phone], [data-shape=tall], [data-touch="1"]) .h-sign .sec b { font-size: calc(var(--u) * 27); } .cg:is([data-shape=phone], [data-shape=tall], [data-touch="1"]) .h-sign .sec.name b { font-size: calc(var(--u) * 15); } .cg:is([data-shape=phone], [data-shape=tall], [data-touch="1"]) .h-sign .sec span { font-size: calc(var(--u) * 15); }
 .cg:is([data-shape=phone], [data-shape=tall], [data-touch="1"]) .h-gauge { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(var(--sb) + var(--u) * 6); width: calc(var(--u) * 322); height: min(calc(var(--u) * 58), 64px); padding: 0 calc(var(--u) * 6); display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 5); }
 .cg:is([data-shape=phone], [data-shape=tall], [data-touch="1"]) .h-gauge .row { display: contents; } .cg:is([data-shape=phone], [data-shape=tall], [data-touch="1"]) .h-gauge .gear { order: -1; font-size: calc(var(--u) * 42); width: calc(var(--u) * 29); } .cg:is([data-shape=phone], [data-shape=tall], [data-touch="1"]) .tach { flex: 1; width: 0; height: calc(100% - var(--u) * 10); }
 .cg:is([data-shape=phone], [data-shape=tall], [data-touch="1"]) .h-gauge .speed { width: calc(var(--u) * 58); } .cg:is([data-shape=phone], [data-shape=tall], [data-touch="1"]) .h-gauge .speed b { font-size: calc(var(--u) * 33); } .cg:is([data-shape=phone], [data-shape=tall], [data-touch="1"]) .h-gauge .speed span { font-size: calc(var(--u) * 12); line-height: .9; display: block; }
