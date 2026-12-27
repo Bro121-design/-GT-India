@@ -17,8 +17,8 @@ It is a static site with no build step. Serve the `site` folder and open it in a
 cd site && python3 -m http.server 8000   # then open http://localhost:8000
 ```
 
-- **Modes:** race (up to seven rivals), time trial with a ghost, free roam with traffic
-- **Keyboard:** arrows or WASD, Space for the handbrake, C camera, M map, R back to the road, Esc pause
+- **Modes:** a daily challenge (one route a day, one run, online leaderboard) and free roam with traffic
+- **Keyboard:** arrows or WASD, Space for the handbrake, C camera, M map, R back to the road, T traction control, Esc pause
 - **Phone:** slide, wheel or motion (tilt) steering, chosen in the Driving tab. Motion needs https.
 - **Gamepad:** supported
 
@@ -43,6 +43,7 @@ cd site && python3 -m http.server 8000   # then open http://localhost:8000
 | `tools/bake/` | map data pipeline |
 | `tools/car/`, `tools/props/` | Blender scripts for the car, street furniture and landmarks |
 | `tools/gfx/` | turns the Poly Haven scans into the game's material layers |
+| `tools/leaderboard.sql` | the leaderboard's database (Supabase) |
 | `tests/` | physics, gameplay and browser tests |
 | `CONTRACT.md` | interfaces between the modules |
 

@@ -1,7 +1,8 @@
 // The daily challenge: one route a day, the same for everybody, one timed run from a standing start. A new one at midnight, Indian time.
-// The leaderboard lives in the page's own shared database (claude.use('db')). Without it the times stay on this device.
+// The leaderboard: on the public website a Supabase table (address and publishable key in index.html, see tools/leaderboard.sql); inside a claude.ai page that page's own
+// shared database (claude.use('db')). Without either the times stay on this device.
 const DAY = 864e5, IST = 5.5 * 36e5, FIRST = Date.UTC(2026, 11, 27) / DAY;     // challenge 1
-const LOCAL = 'cgt.daily', NAME = 'cgt.name', KEEP = 8;
+const LOCAL = 'cgt.daily', NAME = 'cgt.name', SECRET = 'cgt.player', KEEP = 8;
 
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
@@ -17,6 +18,22 @@ export function challenge(routes, now = Date.now()) {
   return { key: new Date(d * DAY).toISOString().slice(0, 10), no: n + 1, route, ends: (d + 1) * DAY - IST };
 }
 
+/* the public table. A player is a random secret kept on the device; everyone else only sees its hash */
+class Remote {
+  constructor(url, key) { this.url = url.replace(/\/$/, ''); this.key = key; this.secret = read(SECRET, ''); if (!/^[0-9a-f-]{36}$/.test(this.secret)) write(SECRET, this.secret = Remote.uuid()); }
+  static uuid() { const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128; const h = [...b].map(x => x.toString(16).padStart(2, '0')).join(''); return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-'); }
+  async id() { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(this.secret)); return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 24); }
+  async ask(path, body) {
+    const stop = new AbortController(), t = setTimeout(() => stop.abort(), 10000); try {
+      const r = await fetch(this.url + '/rest/v1/' + path, { method: body ? 'POST' : 'GET', signal: stop.signal, cache: 'no-store', headers: { apikey: this.key, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
+      const j = await r.json(); if (!r.ok) throw { code: j?.code || String(r.status) }; return j;
+    } finally { clearTimeout(t); }
+  }
+  rows(day) { return this.ask(`runs?day=eq.${day}&select=id,name,t,colour&order=t.asc&limit=200`); }
+  post(day, t, name, colour) { return this.ask('rpc/post_run', { p_secret: this.secret, p_day: day, p_t: t, p_name: name, p_colour: colour }); }
+}
+const remote = () => { const m = globalThis.document?.querySelector('meta[name="cgt:board"]')?.content, [u, k] = (m || '').split(' '); return u && k && (!/^(localhost|127\.)/.test(location.hostname) || /[?&]board\b/.test(location.search)) ? new Remote(u, k) : null; };   // test runs on this computer do not write to the real table
+
 export class Board {
   constructor() {
     this.state = 'wait';                                          // wait | live | late (nothing heard yet) | off (no shared table in this view)
@@ -26,7 +43,7 @@ export class Board {
   get name() { return cleanName(read(NAME, '')) || 'Driver'; }
   async _connect() {
     try {
-      const C = globalThis.claude; if (!C?.use) { this.state = 'off'; return false; }
+      const C = globalThis.claude; if (!C?.use) { this.net = remote(); if (!this.net) { this.state = 'off'; return false; } this.id = await this.net.id(); return true; }
       const lim = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms, undefined))]); setTimeout(() => { if (this.state === 'wait') { this.state = 'late'; this._tell(); } }, 10000);
       const [db, user] = await Promise.all([C.use('db'), C.use('user')]); this.db = db; this.id = user ? await lim(user.id(), 15000) || null : null;
       if (!db) { this.state = 'off'; this._tell(); return false; } if (!this.id) this.canPost = false; return true;
@@ -36,10 +53,14 @@ export class Board {
 
   /* follow one day's table; a second call for the same day does nothing */
   async open(day) {
-    if (this.key === day.key) return; this.key = day.key; this.min = day.route.length / 92; this.rows = []; this._un?.(); this._un = null; if (!await this.ready || this.key !== day.key) return;
+    if (this.key === day.key) { if (this.net) this._pull(); return; } this.key = day.key; this.min = day.route.length / 92; this.rows = []; this._un?.(); this._un = null; if (!await this.ready || this.key !== day.key) return;
+    if (this.net) { this._pull(); this.timer ||= setInterval(() => { if (!document.hidden && document.querySelector('.cg-menu, .results')) this._pull(); }, 30000); return; }
     this._un = this.db.collection('runs').where('day', '==', day.key).orderBy('t').limit(200).onSnapshot(q => {
       if (this.key !== day.key) return; this.rows = q.docs.map(d => this._row(d)).filter(Boolean); if (!q.metadata.fromCache || this.rows.length) this.state = 'live'; this._tell();
     }, e => { console.warn('leaderboard', e?.code); this.state = 'off'; this._un = null; this._tell(); });
+  }
+  async _pull() {
+    if (this._pulling) return; this._pulling = true; const key = this.key; try { const L = await this.net.rows(key); if (key === this.key) { this.rows = L.map(v => this._row({ id: String(v.id), data: () => ({ ...v, day: key }) })).filter(Boolean); this.state = 'live'; } } catch (e) { console.warn('leaderboard', e?.code || e?.name || e); if (this.state !== 'live') this.state = 'late'; } finally { this._pulling = false; this._tell(); }
   }
   _row(d) {                                                       // other people's data: keep only what makes sense
     const v = d.data(), t = v && +v.t; if (!v || v.day !== this.key || !(t > this.min && t < 3600)) return null;
@@ -63,9 +84,10 @@ export class Board {
     if (this._busy) await this._busy; const own = this.mine(day.key); if (!own) return 'kept'; if (!await this.ready || !this.id) return 'local'; if (this.canPost === false) return 'refused';
     const up = this.key === day.key && this.rows.find(r => r.me); if (up && up.t <= own.t + .0005 && up.name === this.name) return 'kept'; let end; this._busy = new Promise(r => end = r);
     try {
+      if (this.net) { await this.net.post(day.key, own.t, this.name, own.colour || '#c8161d'); await this._pull(); return 'posted'; }
       const doc = this.db.doc('runs/' + this.id), old = await doc.get(), o = old.exists ? old.data() : null, t = o && o.day === day.key && +o.t > 0 ? Math.min(+o.t, own.t) : own.t;      // another device of the same player may have been faster
       if (o && o.day > day.key) return 'kept'; await doc.set({ day: day.key, t, name: this.name, colour: own.colour || '#c8161d' }); this.canPost = true; return 'posted';
-    } catch (e) { console.warn('leaderboard', e?.code || e); if (e?.code === 'invalid_argument') { this.canPost = false; return 'refused'; } return 'local'; } finally { this._busy = null; end(); this._tell(); }
+    } catch (e) { console.warn('leaderboard', e?.code || e); if (!this.net && e?.code === 'invalid_argument') { this.canPost = false; return 'refused'; } return 'local'; } finally { this._busy = null; end(); this._tell(); }
   }
   rename(s, day) { const n = cleanName(s); if (!n || n === this.name) return; write(NAME, n); this._tell(); if (this.mine(day.key)) this.post(day); }
 }
