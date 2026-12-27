@@ -159,7 +159,7 @@ async function main() {
     raf = requestAnimationFrame(loop); const gap = now - last; const rest = gfx.gov.rest = !ses && calmT > 15000; if (gap < (paused ? 90 : gfx.gov.half || rest ? 26 : 10)) return; calmT = ses ? 0 : calmT + gap;
     if (G.fps) { mN++; if (now - mT > 500) { hud.meter?.(Math.round(mN * 1000 / (now - mT)), gfx.quality, gfx.scale); mN = 0; mT = now; } } const dt = Math.min(.05, Math.max(.001, (now - last) / 1000)); last = now; frame(dt, now); };
   G.Phys = Phys; G.start = startSession; G.menu = menu; G.stop = () => cancelAnimationFrame(raf); G.frame = frame; G.session = () => ses; G.pause = pause; G.respawn = respawn;
-  progress(1, 'Ready'); raf = requestAnimationFrame(loop); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); boot.classList.add('done'); setTimeout(() => boot.remove(), 700); G.ready = true;
+  progress(1, 'Ready'); globalThis.bootOk?.(); raf = requestAnimationFrame(loop); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); boot.classList.add('done'); setTimeout(() => boot.remove(), 700); G.ready = true;
   window.claude?.hot?.snapshot?.(() => ({})); menu(); setTimeout(loadCabin, 2500);
 }
-main().catch(e => { console.error(e); G.errors.push(String(e?.stack || e)); msg.textContent = /WebGL/i.test(String(e)) ? 'This browser could not start WebGL 2. Turn on hardware acceleration or try Chrome.' : 'The game could not load: ' + (e?.message || e); bar.style.background = '#1d1c1a'; });
+main().catch(e => { console.error(e); G.errors.push(String(e?.stack || e)); if (globalThis.bootFail && /fetch|network|load|import|\b(4|5)\d\d\b/i.test(String(e)) && !/WebGL/i.test(String(e))) { bootFail(); return; } msg.textContent = /WebGL/i.test(String(e)) ? 'This browser could not start WebGL 2. Turn on hardware acceleration or try Chrome.' : 'The game could not load: ' + (e?.message || e); bar.style.background = '#1d1c1a'; });

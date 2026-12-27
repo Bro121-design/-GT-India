@@ -31,6 +31,15 @@ html,body{margin:0;height:100%;overflow:hidden;background:#b9b3a6;overscroll-beh
   <div class="bar"><i id="bar"></i></div>
   <p id="bootmsg">Unfolding the city map</p>
 </div>
-<script type="module" src="./js/main.js"></script>
+<script>
+// one lost file on a weak connection must not leave the loading screen hanging: load again by itself, then offer a button
+function bootFail() {
+  let n = 0; try { n = +sessionStorage.getItem('cgt.retry') || 0; sessionStorage.setItem('cgt.retry', n + 1); } catch { n = 3; }
+  const m = document.getElementById('bootmsg'); if (n < 3) { m.textContent = 'Weak connection. Trying again'; setTimeout(() => location.reload(), 1500 * (n + 1)); return; }
+  m.textContent = 'The game could not be downloaded. Check your connection. '; const b = document.createElement('button'); b.textContent = 'Try again'; b.style.cssText = 'font:inherit;padding:10px 18px;border:0;background:#c8231c;color:#fff'; b.onclick = () => { try { sessionStorage.removeItem('cgt.retry'); } catch { } location.reload(); }; m.append(b);
+}
+function bootOk() { try { sessionStorage.removeItem('cgt.retry'); } catch { } }
+</script>
+<script type="module" src="./js/main.js" onerror="bootFail()"></script>
 </body>
 </html>
