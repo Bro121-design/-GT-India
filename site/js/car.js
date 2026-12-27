@@ -33,7 +33,7 @@ export function contactShadow(w, l, wheels, count = 0) {
 }
 export class CarView {
   /** src: THREE.Group from loadGLB (cloned here). opts: {color, player} */
-  constructor(gfx, src, { color = 0xd6dbe0, player = false } = {}) {
+  constructor(gfx, src, { color = 0xd6dbe0, player = false, caster = null } = {}) {
     this.gfx = gfx; this.root = new THREE.Group(); this.root.name = player ? 'player' : 'rival'; const m = src.clone(true); this.root.add(m); this.player = player;
     this.paint = typeof gfx.mats.carPaint === 'function' ? gfx.mats.carPaint(color) : new THREE.MeshPhysicalMaterial({ color, metalness: .1, roughness: .38, clearcoat: 1, clearcoatRoughness: .03 });
     this.lamp = {}; const own = new Map();
@@ -53,6 +53,10 @@ export class CarView {
     this.steer = m.getObjectByName('steering_wheel'); this.steerQ = this.steer?.quaternion.clone(); this.flap = m.getObjectByName('drs_flap'); this.flapX = this.flap?.rotation.x || 0;
     this.anchor = n => m.getObjectByName(n); this.model = m;
     { const p = this.wheel.map(w => w ? [w.position.x, w.position.z] : [0, 0]); this.shade = contactShadow(1.88, 4.5, this.wheel[0] ? p : null); this.shade.position.y = .055; this.root.add(this.shade); }
+    if (caster) {                                                  // the light model casts the shadow for the detailed one: a tenth of the triangles in every shadow map
+      m.traverse(o => { if (o.isMesh) o.castShadow = false; }); const c = caster.clone(true), mt = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); c.scale.setScalar(.985); c.position.y = .009; c.name = 'caster';
+      c.traverse(o => { if (!o.isMesh) return; const n = [].concat(o.material)[0].name || ''; if (/glass|lens|decal/.test(n)) { o.visible = false; return; } o.material = mt; o.castShadow = true; o.receiveShadow = false; }); this.root.add(c);
+    }
     this._q = new THREE.Quaternion(); this._ax = new THREE.Vector3(0, 0, 1);
   }
   /** light thrown on the road: a red pool behind every car, and a white one ahead of cars that have no per-pixel beam */

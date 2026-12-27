@@ -15,7 +15,7 @@ import { Traffic } from './traffic.js';
 const $ = id => document.getElementById(id), boot = $('boot'), bar = $('bar'), msg = $('bootmsg');
 const progress = (p, t) => { bar.style.width = (p * 100).toFixed(1) + '%'; if (t) msg.textContent = t; };
 const idle = () => new Promise(r => setTimeout(r, 0));
-const START = { x: 60, z: -1105 };                       // Jan Marg, beside Sector 17
+const START = { x: 60, z: -1105, yaw: 0 };               // Jan Marg, beside Sector 17; set exactly from the first route once the map is in
 const DRY = { wet: 0, fog: .12 };
 
 const G = globalThis.__gt = { THREE, ready: false, frames: 0, errors: [] };
@@ -31,9 +31,10 @@ async function main() {
   const [hero, lod] = await Promise.all([loadGLB('./assets/gt3rs.glb'), loadGLB('./assets/gt3rs_lod.glb')]);
   const props = await loadGLB('./assets/props.glb').catch(() => null);
   progress(.72, 'Planting the avenues'); await idle();
+  { const p = city.routes[0].points; START.x = p[40]; START.z = p[41]; START.yaw = Math.atan2(-(p[42] - p[40]), -(p[43] - p[41])); }
   const world = G.world = new WorldView(gfx, city); await world.init(p => progress(.72 + p * .26, 'Planting the avenues'), START);
   const input = G.input = new Input($('ui')), hud = G.hud = new HUD($('ui'), city), audio = G.audio = new EngineAudio(); hud.input = input; hud.audio = audio; input.enabled = false;
-  const car = G.car = new CarPhysics(city, GT3RS), view = G.view = new CarView(gfx, hero, { player: true, color: '#d9dcdc' }); gfx.scene.add(view.root);
+  const car = G.car = new CarPhysics(city, GT3RS), view = G.view = new CarView(gfx, hero, { player: true, color: '#d9dcdc', caster: lod }); gfx.scene.add(view.root);
   const cam = G.cam = new CarCamera(gfx.camera); gfx.setPlayerCar(view.root); gfx.headlights(view.root);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let bay = null, bayT = 0, offs = false, ses = null, paused = false, acc = 0, last = performance.now(), menuT = 0; const vel = new THREE.Vector3(), focus = new THREE.Vector3(), nrm = new THREE.Vector3(), hg = {};
@@ -66,7 +67,7 @@ async function main() {
   async function startSession(o) {
     endSession(); apply(o); audio.start?.(); const mode = o.mode;
     let pose, race = null, traffic = null; const views = [];
-    if (mode === 'free') { pose = o.start || { ...START, yaw: 1 }; if (o.traffic) { traffic = new Traffic(city, phone ? Math.min(o.traffic, 22) : o.traffic); buildFleet(60); } }
+    if (mode === 'free') { pose = o.start || { ...START }; if (o.traffic) { traffic = new Traffic(city, phone ? Math.min(o.traffic, 22) : o.traffic); buildFleet(60); } }
     else {
       race = new Race(city, o.route, { mode, laps: o.laps, opponents: o.opponents, difficulty: o.difficulty, wet: o.wet, colour: o.colour?.hex, physics: phone ? undefined : Phys });
       pose = race.start; for (const r of race.opponents) { const v = new CarView(gfx, lod, { color: r.colour }); gfx.scene.add(v.root); views.push(v); }
@@ -88,9 +89,10 @@ async function main() {
   hud.onMapTap = openMap;
   async function finish() { if (!ses?.race) return; still(true); const a = await hud.showResults(ses.raceState); still(false); if (a.action === 'restart') startSession(ses.o); else { endSession(); menu(); } }
   async function menu() {
-    input.enabled = false; input.setTouchVisible(false); hud.setVisible(false); car.reset(START.x, START.z, Math.atan2(.85, -.53), 0); gfx.setTime(17.1); gfx.setWeather(DRY); world.teleport?.(START.x, START.z);
+    input.enabled = false; input.setTouchVisible(false); hud.setVisible(false); car.reset(START.x, START.z, START.yaw, 0); gfx.setTime(17.1); gfx.setWeather(DRY); world.teleport?.(START.x, START.z);
     hud.onPreview = c => { view.setColor(c.colour.hex); gfx.setTime(c.hour); gfx.setWeather(c.weather === 'dry' ? DRY : { wet: c.wet, fog: c.fog }); if (c.quality !== G.wantQ) { G.wantQ = c.quality; quality(c.quality); } };
-    await startSession(await hud.showMenu({ credit: city.attribution + ' Fan-made; not affiliated with Porsche.' }));
+    const pick = hud.showMenu({ credit: city.attribution + ' Fan-made; not affiliated with Porsche.' }); bay = null;                    // frame the car in the window that has just opened
+    await startSession(await pick);
   }
 
   // ---- frame
@@ -99,7 +101,7 @@ async function main() {
     const s = car.state; let inp = NOIN;
     if (ses && !paused) {
       inp = input.update(dt, s) || input.state || NOIN; if (G.autopilot) inp = { ...inp, ...G.autopilot(car, dt) };
-      if (inp.pause) { pause(); return; } if (inp.camera) hud.toast({ chase: 'Chase camera', far: 'Far camera', hood: 'Bonnet camera', cockpit: 'Cockpit camera' }[cam.next()]); if (inp.map) { openMap(); return; }
+      if (inp.pause) { pause(); return; } if (inp.camera) { gfx.post.hasPrev = false; hud.toast({ chase: 'Chase camera', far: 'Far camera', hood: 'Bonnet camera', cockpit: 'Cockpit camera' }[cam.next()]); } if (inp.map) { openMap(); return; }
       if (inp.reset) respawn();
       const lock = ses.race && ses.raceState?.locked !== false && ses.raceState?.phase !== 'racing' && ses.raceState?.phase !== 'finished', done = ses.raceState?.phase === 'finished';
       const drive = lock ? { ...inp, throttle: 0, brake: 1, handbrake: 1, reverse: false, shiftUp: false, shiftDown: false } : done ? { ...inp, throttle: 0, brake: .5, reverse: false } : inp;
@@ -120,7 +122,7 @@ async function main() {
     view.update(s, gfx.night || 0);
     if (ses) cam.update(s, view, dt, city, inp.lookX || 0, calm); else {                                                  // showroom: car framed inside the menu's window
       menuT += calm ? 0 : dt; const c = gfx.camera, W = innerWidth, H = innerHeight; bayT -= dt; if (bayT <= 0 || !bay) { bayT = .25; const e = document.querySelector('.cg-menu .bay'), q = e?.getBoundingClientRect(); bay = q && q.width > 40 ? { x: q.left + q.width / 2, y: q.top + q.height / 2, w: q.width, h: q.height } : { x: W / 2, y: H / 2, w: W, h: H }; }
-      const a = s.yaw + 2.55 + Math.sin(menuT * .12) * .5, f = 30, need = Math.max(2.3 / Math.tan(f * Math.PI / 360) * H / bay.h * .5, 3.05 / Math.tan(f * Math.PI / 360) * H / bay.w), d = Math.max(4.6, need);
+      const a = s.yaw + 2.72 + Math.sin(menuT * .12) * .32, f = 30, need = Math.max(2.3 / Math.tan(f * Math.PI / 360) * H / bay.h * .5, 3.05 / Math.tan(f * Math.PI / 360) * H / bay.w), d = Math.max(4.6, need);
       c.up.set(0, 1, 0); c.position.set(s.x + Math.sin(a) * d, s.y + .75 + d * .075, s.z + Math.cos(a) * d); c.lookAt(s.x, s.y + .62, s.z); c.fov = f; c.setViewOffset(W, H, W / 2 - bay.x, H / 2 - bay.y, W, H); offs = true;
     }
     if (ses && offs) { gfx.camera.clearViewOffset(); offs = false; }
