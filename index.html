@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chandigarh GT</title>
+<meta name="claude:search" content="A 3D driving and racing game set in a one-to-one replica of Chandigarh built from real map data. Drive a Porsche 911 GT3 RS with simulated tyres, suspension and aerodynamics through the sector grid, take on a new route every day against the online leaderboard, or roam freely. Touch, motion, keyboard and gamepad controls.">
+<meta name="cgt:link" content="https://bro121-design.github.io/-GT-India/">
+<meta name="cgt:board" content="https://dooyraiazldminmuuswi.supabase.co sb_publishable_HXQB_8jjKJG_j_aPqALVtQ_j4ZSPVmJ">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="./css/style.css">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#b9b3a6;overscroll-behavior:none;touch-action:none}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ui{position:fixed;inset:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#boot{position:fixed;inset:0;z-index:50;display:grid;place-content:center;gap:18px;padding:24px;background:#b9b3a6;color:#1d1c1a;font:600 17px/1.4 "Jost","Futura","Century Gothic",system-ui,sans-serif;transition:opacity .5s}
+#boot h1{margin:0;font-size:clamp(34px,8vw,64px);line-height:1;font-weight:700}
+#boot svg{width:min(56vw,300px);height:auto}
+#boot .bar{height:14px;background:#8f897c;width:min(78vw,440px)}#boot .bar i{display:block;height:100%;width:0;background:#c8231c}
+#boot p{margin:0;max-width:440px;min-height:2.8em}
+#boot.done{opacity:0;pointer-events:none}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
+</head>
+<body>
+<canvas id="view" aria-label="3D driving view"></canvas>
+<div id="ui"></div>
+<div id="boot" role="status">
+  <svg viewBox="0 0 300 120" aria-hidden="true"><g fill="none" stroke="#1d1c1a" stroke-width="3"><path d="M0 100 300 10M0 60 200 0M60 120 300 48M30 0 90 120M100 0 170 120M170 0 240 120M240 0 300 104"/></g><path d="M64 47 119 30 143 71 88 88Z" fill="#c8231c"/><path d="M151 68 206 51 230 92 175 109Z" fill="#e2b01c"/><path d="M127 27 182 10 203 46 148 63Z" fill="#2f6b43"/></svg>
+  <h1>Chandigarh GT</h1>
+  <div class="bar"><i id="bar"></i></div>
+  <p id="bootmsg">Unfolding the city map</p>
+</div>
+<script>
+// one lost file on a weak connection must not leave the loading screen hanging: load again by itself, then offer a button
+function bootFail() {
+  let n = 0; try { n = +sessionStorage.getItem('cgt.retry') || 0; sessionStorage.setItem('cgt.retry', n + 1); } catch { n = 3; }
+  const m = document.getElementById('bootmsg'); if (n < 3) { m.textContent = 'Weak connection. Trying again'; setTimeout(() => location.reload(), 1500 * (n + 1)); return; }
+  m.textContent = 'The game could not be downloaded. Check your connection. '; const b = document.createElement('button'); b.textContent = 'Try again'; b.style.cssText = 'font:inherit;padding:10px 18px;border:0;background:#c8231c;color:#fff'; b.onclick = () => { try { sessionStorage.removeItem('cgt.retry'); } catch { } location.reload(); }; m.append(b);
+}
+function bootOk() { try { sessionStorage.removeItem('cgt.retry'); } catch { } }
+</script>
+<script type="module" src="./js/main.js" onerror="bootFail()"></script>
+</body>
+</html>

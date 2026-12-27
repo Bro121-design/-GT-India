@@ -1,0 +1,58 @@
+{
+ "asphalt": {
+  "map": "asphalt_c",
+  "normalMap": "asphalt_n",
+  "ormMap": "asphalt_m",
+  "scale": 2.56,
+  "source": "polyhaven.com/a/asphalt_04"
+ },
+ "paving": {
+  "map": "paving_c",
+  "normalMap": "paving_n",
+  "ormMap": "paving_m",
+  "scale": 1.8,
+  "source": "polyhaven.com/a/patterned_brick_floor"
+ },
+ "grass": {
+  "map": "grass_c",
+  "normalMap": "grass_n",
+  "ormMap": "grass_m",
+  "scale": 2.0,
+  "source": "polyhaven.com/a/leafy_grass"
+ },
+ "soil": {
+  "map": "soil_c",
+  "normalMap": "soil_n",
+  "ormMap": "soil_m",
+  "scale": 3.2,
+  "source": "polyhaven.com/a/forest_ground_04"
+ },
+ "bark": {
+  "map": "bark_c",
+  "normalMap": "bark_n",
+  "ormMap": "bark_m",
+  "scale": 1.8,
+  "source": "polyhaven.com/a/japanese_camphor_bark"
+ },
+ "plaster": {
+  "map": "plaster_c",
+  "normalMap": "plaster_n",
+  "ormMap": "plaster_m",
+  "scale": 2.8,
+  "source": "polyhaven.com/a/painted_plaster_wall"
+ },
+ "concrete": {
+  "map": "concrete_c",
+  "normalMap": "concrete_n",
+  "ormMap": "concrete_m",
+  "scale": 2.4,
+  "source": "polyhaven.com/a/concrete_layers_02"
+ },
+ "brick": {
+  "map": "brick_c",
+  "normalMap": "brick_n",
+  "ormMap": "brick_m",
+  "scale": 1.4,
+  "source": "polyhaven.com/a/red_brick"
+ }
+}
