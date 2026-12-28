@@ -52,29 +52,35 @@ def camera(im, n, u, d):
     return cv2.warpAffine(im, M, (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT), M
 
 
-# steam: soft puffs that rise, widen and fade
-rs = np.random.RandomState(5); PUFF = [(rs.uniform(0, 1), rs.uniform(-1, 1), rs.uniform(.8, 1.25), rs.uniform(0, 6.28)) for _ in range(15)]
+# steam: wisps that rise, curl and thin out
+rs = np.random.RandomState(5); WISP = [(rs.uniform(-1, 1), rs.uniform(0, 6.28), rs.uniform(.8, 1.2), rs.uniform(0, 1)) for _ in range(5)]
 
 
 def steam(im, M, t, at, amt, size=1.):
     if amt <= .01: return im
-    q = 4; lay = np.zeros((H // q, W // q), np.float32); x0, y0 = M @ np.array([at[0] * W, at[1] * H, 1])
-    for ph, sx, s, w in PUFF:
-        L = 1.9 * s; k = ((t / L) + ph) % 1; r = (20 + 62 * k) * size; x = x0 + sx * 62 * size + math.sin(w + k * 5) * 26 * k * size; y = y0 - k * 330 * size; a = math.sin(math.pi * k) ** 1.3 * (1 - k * .4)
-        X, Y, Rr = x / q, y / q, r / q; i0, i1, j0, j1 = int(max(0, X - 3 * Rr)), int(min(W // q, X + 3 * Rr)), int(max(0, Y - 4 * Rr)), int(min(H // q, Y + 4 * Rr))
-        if i1 <= i0 or j1 <= j0: continue
-        yy, xx = np.mgrid[j0:j1, i0:i1]; wob = np.sin(yy / Rr * 1.7 + w + t * 2) * .35 * Rr
-        lay[j0:j1, i0:i1] += a * np.exp(-(((xx - X + wob) / Rr) ** 2 + ((yy - Y) / (1.5 * Rr)) ** 2))
-    a = (1 - np.exp(-cv2.resize(lay, (W, H), interpolation=cv2.INTER_LINEAR) * .30 * amt))[..., None]
+    q = 3; x0, y0 = M @ np.array([at[0] * W, at[1] * H, 1]); L = 400 * size; j0, j1 = max(0, int((y0 - L) / q)), int((y0 + 6) / q); X = np.arange(W // q)[None] * q
+    k = ((y0 - np.arange(j0, j1) * q) / L).clip(0, 1)[:, None]; lay = np.zeros((j1 - j0, W // q), np.float32)
+    for i, (sx, ph, sp, off) in enumerate(WISP):
+        c = x0 + ((i - 2) * 38 + sx * 14) * size + size * (46 * k ** .8 * np.sin(k * 7.5 - t * 2.6 * sp + ph) + 20 * k * np.sin(k * 15 - t * 3.7 * sp + ph * 2)); w = size * (7 + 30 * k)
+        puff = .5 + .5 * np.sin(k * 9 - t * 4.2 * sp + off * 6.28); lay += np.exp(-((X - c) / w) ** 2) * (k / .12).clip(0, 1) * (1 - k) ** 1.3 * (.25 + .75 * puff) * (1.25 - .5 * k)
+    a = np.zeros((H // q, W // q), np.float32); a[j0:j1] = lay; a = (1 - np.exp(-cv2.resize(cv2.GaussianBlur(a, (0, 0), 1.6 * size), (W, H), interpolation=cv2.INTER_CUBIC).clip(0) * .95 * amt))[..., None]
     return im * (1 - a) + np.array([244, 249, 252], np.float32) * a
 
 
 CONF = []
 for i in range(150):
-    side = -1 if i % 2 else 1; CONF.append((side, rs.uniform(0, .22) if i < 100 else rs.uniform(.5, 1.0), rs.uniform(260, 1150), rs.uniform(1750, 2850), rs.uniform(0, 6.28), rs.uniform(3, 9), rs.uniform(9, 20), [(66, 82, 235), (70, 200, 252), (190, 120, 245), (150, 200, 70), (240, 190, 90), (245, 250, 255)][i % 6], rs.uniform(0, 1)))
+    side = -1 if i % 2 else 1; CONF.append((side, rs.uniform(0, .22) if i < 100 else rs.uniform(.5, 1.0), rs.uniform(90, 470) if i % 4 else rs.uniform(470, 1150), rs.uniform(1750, 2850), rs.uniform(0, 6.28), rs.uniform(3, 9), rs.uniform(9, 20), [(66, 82, 235), (70, 200, 252), (190, 120, 245), (150, 200, 70), (240, 190, 90), (245, 250, 255)][i % 6], rs.uniform(0, 1)))
 
 
-def confetti(im, u):
+def clear(M):
+    """1 where confetti may show: it passes behind his face and the plate."""
+    m = np.zeros((H // 4, W // 4), np.float32); z = M[0, 0]
+    for cx, cy, rx, ry in ((.447, .388, .215, .118), (.437, .628, .175, .092)):
+        x, y = M @ np.array([cx * W, cy * H, 1]); cv2.ellipse(m, (int(x / 4), int(y / 4)), (int(rx * W * z / 4), int(ry * H * z / 4)), 0, 0, 360, 1., -1)
+    return 1 - cv2.resize(cv2.GaussianBlur(m, (0, 0), 4), (W, H))[..., None]
+
+
+def confetti(im, u, M):
     if u < 0: return im
     ov = im.copy()
     for side, dly, vx, vy, ph, sp, s, col, shp in CONF:
@@ -86,7 +92,7 @@ def confetti(im, u):
         f = math.cos(ph + a * sp); r = ph + a * sp * .4; c = tuple(float(q * (.72 + .28 * abs(f))) for q in col)
         if shp < .7: pts = [(x + s * (p * math.cos(r) - q * f * .62 * math.sin(r)), y + s * (p * math.sin(r) + q * f * .62 * math.cos(r))) for p, q in ((-1, -1), (1, -1), (1, 1), (-1, 1))]; cv2.fillPoly(ov, [np.int32(np.array(pts) * 16)], c, cv2.LINE_AA, 4)
         else: cv2.ellipse(ov, (int(x), int(y)), (max(2, int(s * .7)), max(2, int(s * .7 * abs(f)))), math.degrees(r), 0, 360, c, -1, cv2.LINE_AA)
-    return ov
+    k = clear(M); return im * (1 - k) + ov * k
 
 
 GL = {}
@@ -130,8 +136,8 @@ def frame(j):
     if n == 'flip': im = steam(im, M, t, (.44, .695), .75 * ((u < 1.3) * (1 - ease(1.0, 1.3, u)) + ease(3.0, 3.5, u)), .62)
     if n == 'tada': im = steam(im, M, t, (.43, .58), .50 * ease(.5, 1.2, u), .62)
     im = im * VIG
-    if n == 'tada': im = confetti(im, u - .42)
-    if n == 'hello': im = title(im, 'Omelette time!', u - .35, 1.85, 1640, 150, [CREAM])
+    if n == 'tada': im = confetti(im, u - .42, M)
+    if n == 'hello': im = title(im, 'Omelette time!', u - .35, 1.85, 1640, 128, [CREAM])
     if n == 'tada': im = title(im, 'Ta-da!', u - .42, 9, 1640, 230, [YOLK, CREAM])
     if j < 4: im = im * (.25 + .75 * j / 4)
     if j > N - 7: im = im * (max(0, N - 1 - j) / 6) ** .8

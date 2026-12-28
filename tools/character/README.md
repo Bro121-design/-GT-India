@@ -10,8 +10,8 @@ mkdir -p $CH_OUT/film
 python build.py                          # the character            -> character.blend
 python omelette.py plan   $CH_OUT/film   # which part of each shot moves
 python omelette.py plates $CH_OUT/film 0/1 1.0 16     # one clean background per shot
-python omelette.py render $CH_OUT/film 0/2 .6 7 &     # the moving parts, in two processes
-python omelette.py render $CH_OUT/film 1/2 .6 7
+python omelette.py render $CH_OUT/film 0/2 .6 4 &     # the moving parts, in two processes
+python omelette.py render $CH_OUT/film 1/2 .6 4
 python sound.py $CH_OUT/sound.wav
 python post.py $CH_OUT/film $CH_OUT/sound.wav font.ttf omelette.mp4
 ```

@@ -439,8 +439,8 @@ def shot_whisk(u):
     grab(p, 'L', c + V3((.092, .006, .055)), (-.25, -.1, 1), (1, .1, .15), at=(.052, 0, -.014)); fingers(p, 'L', curl=26, thumb=16)
     kc = ease(1.75, 2.05, u); cam = V3((.5, -2.4, 1.1)); yaw, pit = look_at(p, c + V3((0, 0, .06))); y2, p2 = look_at(p, cam); yaw += (y2 - yaw) * kc; pit += (p2 - pit) * kc
     p.r('head', x=-pit * .28 + 2.5 * sin(a) * go, z=yaw * .5 + 2 * cos(a) * go, y=-6 + 9 * kc)
-    face(p, pucker=.75 * (1 - kc), smile=.2 + .8 * kc, open=.7 * kc, frown=.45 * (1 - kc), squint=.35 + .25 * kc, brow=.2 + .3 * kc, look=(yaw * .3, pit * .42), lid=blink(u, .9))
-    CAM.update(pos=(.40, -2.15, 1.18), to=(.02, -.12, .790), lens=61, foc=1.8)
+    face(p, smile=.72 + .28 * kc, open=.10 * (1 - kc) + .7 * kc, frown=.45 * (1 - kc), squint=.35 + .25 * kc, brow=.2 + .3 * kc, look=(yaw * .3, pit * .42), lid=blink(u, .9))
+    CAM.update(pos=(.40, -2.15, 1.18), to=(.02, -.12, .790), lens=61, foc=1.90, stop=1.9)
     return p
 
 
@@ -585,7 +585,7 @@ def pose_frame(sc, co, t):
     rig.apply(arm, p, meshes=fm)
     P['hat'].matrix_world = fk(p, 'head') @ HAT
     c = V3(CAM['pos']); co.location = c; co.rotation_euler = (V3(CAM['to']) - c).to_track_quat('-Z', 'Y').to_euler()
-    cam = co.data; cam.lens = CAM['lens']; cam.dof.use_dof = True; cam.dof.focus_distance = CAM['foc']; cam.dof.aperture_fstop = 1.1
+    cam = co.data; cam.lens = CAM['lens']; cam.dof.use_dof = True; cam.dof.focus_distance = CAM['foc']; cam.dof.aperture_fstop = CAM.pop('stop', 1.1)
     return n
 
 
@@ -638,7 +638,7 @@ if __name__ == '__main__':
         # How much of the picture moves in each shot: the rest comes from one clean plate.
         json.dump(plan(sc, co), open(f'{sys.argv[2]}/plan.json', 'w'), indent=1)
     elif mode == 'plates':
-        i, n = map(int, sys.argv[3].split('/')); r.threads_mode = 'FIXED'; r.threads = max(1, 4 // n); T0 = 0
+        i, n = map(int, sys.argv[3].split('/')); r.threads_mode = 'FIXED'; r.threads = 4 if n == len(SHOTS) else max(1, 4 // n); T0 = 0   # 2/6: only the third shot
         for j, (name, d) in enumerate(SHOTS):
             if j % n == i:
                 t0 = time.time(); pose_frame(sc, co, T0 + d * PLATE_AT[name]); r.filepath = f'{sys.argv[2]}/plate_{name}.png'; bpy.ops.render.render(write_still=True); print('plate', name, round(time.time() - t0, 1), flush=True)
