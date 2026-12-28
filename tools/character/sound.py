@@ -140,7 +140,7 @@ def main(path):
     x = music * .78 * duck[:, None] + fx * 1.25 + rev * .55
     x = np.stack([filt(x[:, k], 35) for k in range(2)], 1); x = np.tanh(x * 1.5 / np.percentile(np.abs(x), 99.7) * .62) / np.tanh(1.2)
     n = x[:int(TOTAL * SR)]; f = int(.25 * SR); n[-f:] *= np.linspace(1, 0, f)[:, None] ** 1.5
-    n = n * .89 / np.abs(n).max(); wavfile.write(path, SR, (n * 32767).astype(np.int16)); print('rms dB', 20 * np.log10(np.sqrt((n ** 2).mean())), 'secs', len(n) / SR)
+    n = n * .70 / np.abs(n).max(); wavfile.write(path, SR, (n * 32767).astype(np.int16)); print('rms dB', 20 * np.log10(np.sqrt((n ** 2).mean())), 'secs', len(n) / SR)
 
 
 if __name__ == '__main__': main(sys.argv[1])

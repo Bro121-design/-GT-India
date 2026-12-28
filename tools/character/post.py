@@ -139,7 +139,6 @@ def frame(j):
     if n == 'tada': im = confetti(im, u - .42, M)
     if n == 'hello': im = title(im, 'Omelette time!', u - .35, 1.85, 1640, 128, [CREAM])
     if n == 'tada': im = title(im, 'Ta-da!', u - .42, 9, 1640, 230, [YOLK, CREAM])
-    if j < 4: im = im * (.25 + .75 * j / 4)
     if j > N - 7: im = im * (max(0, N - 1 - j) / 6) ** .8
     g = np.random.RandomState(j).normal(0, 1.5, (H // 2, W // 2)).astype(np.float32); im = im + cv2.resize(g, (W, H))[..., None]
     return np.clip(im + .5, 0, 255).astype(np.uint8)
@@ -155,7 +154,7 @@ if __name__ == '__main__':
         c = 7; rows = [np.hstack(r[k:k + c] + [np.zeros_like(r[0])] * (c - len(r[k:k + c]))) for k in range(0, len(r), c)]; cv2.imwrite(sys.argv[i + 2], np.vstack(rows)); print(len(r), 'of', len(js))
     else:
         miss = [j for j in range(N) if not os.path.exists(f'{DIR}/{j:04d}.png')]; assert not miss, f'{len(miss)} frames missing: {miss[:9]}'
-        ff = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-', '-i', WAV, '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-shortest', OUT], stdin=subprocess.PIPE)
+        ff = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-', '-i', WAV, '-c:v', 'libx264', '-preset', 'medium', '-crf', '21', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-shortest', OUT], stdin=subprocess.PIPE)
         with Pool(4) as p:
             for f in p.imap(frame, range(N), chunksize=4): ff.stdin.write(f.tobytes())
         ff.stdin.close(); assert ff.wait() == 0; print('done', OUT)
